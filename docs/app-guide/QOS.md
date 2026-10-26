@@ -1,5 +1,7 @@
 # 应用使用的 QoS 配置
 
+本页 DDS QoS 仅适用于 Fast DDS 包。SOME/IP 包的传输配置、路由和运行语义见 [SOME/IP 应用接入](SOMEIP.md)；公共 CM 队列继续适用。
+
 完整 src-gen 已包含各应用的默认策略与项目覆盖。应用开发人员无需在业务代码中逐项初始化 DDS QoS，仍按 [接入步骤](INTEGRATION.md) 包含 `apps.hpp`、构造 App、注册回调并启动 Runtime。
 
 ## 配置在哪里

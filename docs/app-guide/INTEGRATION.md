@@ -1,10 +1,12 @@
 # 只接入一个 src-gen 文件夹
 
-本手册适用于 0.2.0 的完整交付包。每个项目生成一份 `src-gen/`，包含全部 App 的接口以及 CM、日志、时间工具和三个平台的 DDS SDK。同一份包可以交给各 App 开发者，各自只构造自己的 App 实例。
+本手册适用于 0.2.0 的完整交付包。每个项目生成一份 `src-gen/`，包含全部 App 的接口以及 CM、日志、时间工具和三个平台所选通信组件的 SDK。同一份包可以交给各 App 开发者，各自只构造自己的 App 实例。
+
+SOME/IP 包使用相同 CMake 接入与业务 API，需遵守 [路由宿主启动及编码约定](SOMEIP.md)。下文 DDS 特有排查只适用于 Fast DDS。
 
 ## 1. 前提与完整接入示例
 
-应用开发电脑需要 CMake 3.22+ 和与包内 SDK 匹配的 C++17 编译器。Linux x64、ARM64 Linux 和 Windows x64 分别使用自己的编译器；不需要安装本中间件仓库、AMW SDK、DDS SDK、Python、Java 或 Gen。
+应用开发电脑需要 CMake 3.22+ 和与包内 SDK 匹配的 C++17 编译器。Linux x64、ARM64 Linux 和 Windows x64 分别使用自己的编译器；不需要安装本中间件仓库、AMW SDK、Fast DDS/vSomeIP SDK、Python、Java 或 Gen。
 
 在生成目录外维护业务文件，目录如下：
 

@@ -9,6 +9,7 @@
 | 你现在要做什么 | 阅读位置 |
 |---|---|
 | 配置终端日志、指定 XML 路径、打印时间和测耗时 | [日志与时间工具](LOGGING.md)（要求中间件 0.1.1 及以上） |
+| 接入 SOME/IP、了解路由宿主与外部编码 | [SOME/IP 应用接入](SOMEIP.md) |
 | 查看应用的 QoS、默认值及修改流程 | [QoS 配置与运行行为](QOS.md) |
 | 拿到生成包，第一次链接到业务工程 | [接入与交付](INTEGRATION.md) |
 | 查类名、实例名、发布成员和订阅回调的对应规则 | [接口说明：找到自己的接口](API.md#1-找到自己的接口) |
@@ -26,11 +27,12 @@
 | `generated/apps.hpp` | 本工程有哪些 App 类、发布成员和 `on_...` 回调注册函数。 |
 | `generated/types.hpp` | 本工程可直接使用的结构体、枚举、字段与 C++ 类型。 |
 | `metadata/model.resolved.json` | 生成时的源配置快照（省略的 QoS 默认值见有效策略快照）：App、部署实例、字段说明/单位/边界、策略和网络配置。 |
-| `metadata/routes.json` | 各实例的端点键、DDS Topic、输入来源对应的消息路由及最终策略。 |
-| `metadata/qos.effective.json` | 每个实例、端点的完整有效 QoS，以及默认值目录版本和警告。 |
+| `metadata/routes.json` | 各实例的端点键、DDS Topic 或 SOME/IP 标识、输入来源对应的消息路由及最终策略。 |
+| `metadata/someip-contract.json` | SOME/IP 外部接口标识和载荷布局（选择 vSomeIP 时）。 |
+| `metadata/qos.effective.json` | Fast DDS 的每个实例、端点的完整有效 QoS，以及默认值目录版本和警告。 |
 | `generation-manifest.json` | 依赖和工具版本、模型摘要、各文件摘要，包括随包手册与示例。 |
 
-**交付整个 src-gen 文件夹即可。** 公共运行库源码、三平台 DDS SDK、构建入口和本手册均在包内，不再需要另行交付中间件安装包。应用只需准备匹配的 C++17 工具链与 CMake。
+**交付整个 src-gen 文件夹即可。** 公共运行库源码、三平台所选通信组件 SDK、构建入口和本手册均在包内，不再需要另行交付中间件安装包。应用只需准备匹配的 C++17 工具链与 CMake。
 
 ## 先记住的使用约定
 

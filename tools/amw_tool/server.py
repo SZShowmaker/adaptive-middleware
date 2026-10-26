@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .model import load_project, validate, validate_types, loads, routes
 from .generate import generate
 from .cli import ROOT, save_bundle
-from . import qos
+from . import qos, someip
 from .paths import project_paths
 
 def serve(project, config, port):
@@ -23,8 +23,9 @@ def serve(project, config, port):
             path=urlsplit(self.path).path
             if path=='/':
                 data=(ROOT/'ui/index.html').read_text(encoding='utf-8').replace('__TOKEN__',token).encode();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
-            elif path in ('/types.js','/qos.js','/type-picker.js','/workspace.js','/paths.js'):
+            elif path in ('/types.js','/qos.js','/someip.js','/type-picker.js','/workspace.js','/paths.js'):
                 data=(ROOT/'ui'/path[1:]).read_bytes();self.send_response(200);self.send_header('Content-Type','text/javascript; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+            elif path=='/api/someip-catalog':self.response({'schema':someip.SCHEMA,'defaults':someip.DEFAULTS})
             elif path=='/api/qos-catalog':self.response(qos.catalogue())
             elif path=='/api/model':self.response(state['model'])
             elif path=='/api/editor-config':self.response({'root':str(ROOT),'default_delivery_root':str(ROOT/'out/delivery')})
@@ -44,7 +45,10 @@ def serve(project, config, port):
                     from .model import fail
                     qos.validate_configuration(data,fail)
                     self.response({'valid':True,'note':'QoS 字段与一致性检查通过；生成前会检查整个工程的通信兼容性。'});return
+                if path=='/api/someip-defaults':
+                    self.response(someip.normalize(data));return
                 if path=='/api/save':
+                    if data['deployment']['binding']=='vsomeip':data=someip.normalize(data)
                     directory=project_paths(ROOT,data['project']['project_id'])['draft']
                     saved=save_bundle(directory,data);state['model']=data;self.response({'saved':str(saved),'note':'draft saved; validate before generation'});return
                 if path=='/api/cancel':state['cancel'].set();self.response({'status':'cancel_requested'});return

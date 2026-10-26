@@ -1,5 +1,7 @@
 # 编译库和运行样例
 
+生成包根据项目选择携带 Fast DDS 或 vSomeIP SDK，CMake 自动选择 `amw_fastdds` 或 `amw_vsomeip`，业务继续链接 `amw::app`。SOME/IP 构建示例及依赖检查见 [SOMEIP.md](SOMEIP.md)。从源码单独构建运行库时可用 `-DAMW_BINDING=vsomeip -DCMAKE_PREFIX_PATH=/path/to/vsomeip-sdk`；提供 AMW_GENERATED_DIR 时以生成包的绑定选择为准。
+
 本文假设已按 [环境准备](GETTING_STARTED.md) 配好 SDK、Java 和 Gen。所有命令从中间件仓库根目录执行，除非另有说明。
 
 生成的 C++ 通常可以用于不同目标平台编译，但**编译器、SDK 和运行平台必须一致**。不要把 Linux .so 用于 Windows，也不要把 x86_64 库链接到 ARM 程序。

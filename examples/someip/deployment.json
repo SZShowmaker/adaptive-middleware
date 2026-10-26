@@ -1,0 +1,162 @@
+{
+  "format_version": 1,
+  "binding": "vsomeip",
+  "transport": {
+    "domain": 37,
+    "shared_memory": false,
+    "interface_address": "",
+    "peers": []
+  },
+  "policies": {
+    "state": {
+      "queue_samples": 16,
+      "queue_bytes": 4194304,
+      "overflow": "discard_oldest"
+    }
+  },
+  "instances": [
+    {
+      "id": "camera_front",
+      "app": "producer",
+      "provides": {
+        "perception": "front"
+      },
+      "requires": {},
+      "policy": "state"
+    },
+    {
+      "id": "camera_rear",
+      "app": "producer",
+      "provides": {
+        "perception": "rear"
+      },
+      "requires": {},
+      "policy": "state"
+    },
+    {
+      "id": "monitor",
+      "app": "consumer",
+      "provides": {},
+      "requires": {
+        "perception": {
+          "instance": "camera_front",
+          "provided": "perception"
+        }
+      },
+      "policy": "state"
+    },
+    {
+      "id": "recorder",
+      "app": "consumer",
+      "provides": {},
+      "requires": {
+        "perception": {
+          "instance": "camera_front",
+          "provided": "perception"
+        }
+      },
+      "policy": "state"
+    },
+    {
+      "id": "rear_monitor",
+      "app": "consumer",
+      "provides": {},
+      "requires": {
+        "perception": {
+          "instance": "camera_rear",
+          "provided": "perception"
+        }
+      },
+      "policy": "state"
+    }
+  ],
+  "someip": {
+    "network": "amw",
+    "log_level": "warning",
+    "max_payload_bytes": 1048576,
+    "endpoint_queue_bytes": 4194304,
+    "startup_timeout_ms": 5000,
+    "sd": {
+      "multicast": "224.244.224.245",
+      "port": 30490,
+      "initial_delay_min": 10,
+      "initial_delay_max": 100,
+      "repetitions_base_delay": 200,
+      "repetitions_max": 3,
+      "ttl": 3,
+      "cyclic_offer_delay": 1000,
+      "request_response_delay": 10
+    },
+    "hosts": {
+      "local": {
+        "address": "127.0.0.1",
+        "routing": ""
+      }
+    },
+    "services": {
+      "demo.Perception": {
+        "service_id": 20419,
+        "major": 1,
+        "minor": 0,
+        "events": {
+          "1": {
+            "event_id": 32769,
+            "eventgroup_id": 1,
+            "transport": "tcp",
+            "cycle_ms": 0
+          },
+          "2": {
+            "event_id": 32770,
+            "eventgroup_id": 2,
+            "transport": "udp",
+            "cycle_ms": 0
+          }
+        }
+      }
+    },
+    "instances": {
+      "camera_front": {
+        "host": "local",
+        "client_id": 55214,
+        "external": false,
+        "ports": {
+          "perception": {
+            "instance_id": 50252,
+            "udp_port": 34225,
+            "tcp_port": 34225
+          }
+        }
+      },
+      "camera_rear": {
+        "host": "local",
+        "client_id": 4799,
+        "external": false,
+        "ports": {
+          "perception": {
+            "instance_id": 53323,
+            "udp_port": 51108,
+            "tcp_port": 51108
+          }
+        }
+      },
+      "monitor": {
+        "host": "local",
+        "client_id": 28476,
+        "external": false,
+        "ports": {}
+      },
+      "recorder": {
+        "host": "local",
+        "client_id": 26810,
+        "external": false,
+        "ports": {}
+      },
+      "rear_monitor": {
+        "host": "local",
+        "client_id": 23946,
+        "external": false,
+        "ports": {}
+      }
+    }
+  }
+}

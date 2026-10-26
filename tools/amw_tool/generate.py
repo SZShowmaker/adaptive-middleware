@@ -41,7 +41,7 @@ def bytes_(d,expr):
 def write(path,text):path.parent.mkdir(parents=True,exist_ok=True);path.write_text(text,encoding='utf-8')
 # A version-maintained handbook, copied byte-for-byte for every project.
 GUIDE_FILES = (
-    'README.md', 'INTEGRATION.md', 'API.md', 'LOGGING.md', 'QOS.md',
+    'README.md', 'INTEGRATION.md', 'API.md', 'LOGGING.md', 'QOS.md', 'SOMEIP.md',
     'examples/logging.cpp', 'examples/logging.xml',
     'examples/CMakeLists.txt', 'examples/publisher.cpp', 'examples/subscriber.cpp',
 )
@@ -54,14 +54,15 @@ def emit_guide(root):
         shutil.copyfile(source / relative, target)
     write(root / 'README.md', """# src-gen 应用接入包
 
-将整个 src-gen 文件夹交给每位 App 开发者。消息/App 接口、CM、日志、时间工具和三个平台的 DDS SDK 均在包内。
+将整个 src-gen 文件夹交给每位 App 开发者。消息/App 接口、CM、日志、时间工具和三个平台所选通信组件的 SDK 均在包内。
 接入步骤见 [通用开发手册](guide/README.md) 和 [集成指南](guide/INTEGRATION.md)。
 业务包含 apps.hpp、amw/log/log.hpp、amw/time/time.hpp，通过 amw::app 或独立的 amw::log / amw::time targets 接入。
 接口见 generated/apps.hpp 和 generated/types.hpp，实例/路由见 metadata/。
-工具链由应用构建时选择，ARM 工具链路径可配置。无需另行安装中间件或 DDS SDK。
+工具链由应用构建时选择，ARM 工具链路径可配置。无需另行安装中间件或通信组件 SDK。
 重新编辑工程：在配置工作台点击“打开工程”，选择本目录的 `<工程ID>.amw.json`。
 该文件包含本次生成使用的类型、App、连接、部署、网络及 QoS 配置，与 metadata/model.resolved.json 内容一致。
-metadata/qos.effective.json 是含默认值的有效 QoS 快照，metadata/routes.json 是实例路由；两者用于检查，不是工程入口。
+Fast DDS 的有效策略见 metadata/qos.effective.json；SOME/IP 的配置及互通约定见 metadata/someip.effective.json 和 metadata/someip-contract.json。
+metadata/routes.json 是实例路由；这些文件用于检查，不是工程入口。
 config/logging.xml 是日志启动配置；本机 SDK、生成器路径和界面的自定义生成位置不保存在工程包中。
 修改后可保存草稿或向包外导出工程，再重新生成；不要直接编辑包内的工程 JSON。
 不要手改本包或将业务文件/构建缓存放入包内；完整内容由 generation-manifest.json 保护。
@@ -91,6 +92,7 @@ def emit_qos(model, root):
     write(root/'metadata/qos.effective.json',json.dumps({'version':qos.VERSION,'instances':effective,'warnings':model.get('warnings',[])},ensure_ascii=False,indent=2)+'\n')
 
 def emit(model,root):
+    is_someip=model["bundle"]["deployment"]["binding"]=="vsomeip"
     types=model['types'];dto=['#pragma once','#include <algorithm>','#include <array>','#include <cmath>','#include <cstdint>','#include <string>','#include <type_traits>','#include <vector>','namespace amw_generated {'];wire=['module amw_wire {'];glue=['#include "apps.hpp"','#include "messagesPubSubTypes.hpp"','#include <amw/cm/fastdds_binding.hpp>','#include <stdexcept>','namespace amw_generated {']
     for key in model['order']:
         t=types[key];n=typename({'ref':key[0],'version':key[1]})
@@ -117,19 +119,24 @@ def emit(model,root):
             for f in t['fields']:glue.append(f'out.{f["name"]}={conversion(f["type"],"x."+f["name"]+"()",False)};')
             glue.append('return out;}')
     dto.append('}');wire.append('};')
-    glue.append('amw::cm::fastdds::TypeRegistry registry(){amw::cm::fastdds::TypeRegistry r;')
-    for key in model['order']:
-        if types[key]['kind']!='struct':continue
-        ref={'ref':key[0],'version':key[1]};n=typename(ref);tid=key[0]+'@'+key[1]
-        glue.append(f'r[{json.dumps(tid)}]={{eprosima::fastdds::dds::TypeSupport(new amw_wire::{n}PubSubType()),[](const void* p)->std::shared_ptr<void>{{return std::make_shared<amw_wire::{n}>(to_wire(*static_cast<const {n}*>(p)));}},[](const void* p)->amw::cm::Sample{{return std::make_shared<const {n}>(from_wire(*static_cast<const amw_wire::{n}*>(p)));}}}};')
-    glue.append('return r;}')
     transport=model['bundle']['deployment']['transport']
-    glue.insert(1,'#include "qos.hpp"')
-    glue.insert(1,'#include <utility>')
-    glue.append('amw::cm::BindingFactory binding(const std::string& instance, amw::cm::NetworkOptions network){return [instance,network]{amw::cm::TransportConfig c;')
-    glue.append(f'c.domain={transport["domain"]};c.shared_memory={str(transport["shared_memory"]).lower()};c.interface_address={json.dumps(transport["interface_address"])};')
-    for peer in transport['peers']:glue.append(f'c.peers.push_back({json.dumps(peer)});')
-    glue.append('c=amw::cm::apply_network_options(std::move(c),network);return amw::cm::fastdds::create(c,registry(),::amw_generated_qos::make(instance));};}')
+    if is_someip:
+        from .someip_generate import glue as someip_glue
+        glue=someip_glue(model,root)
+    else:
+        glue.append('amw::cm::fastdds::TypeRegistry registry(){amw::cm::fastdds::TypeRegistry r;')
+        for key in model['order']:
+            if types[key]['kind']!='struct':continue
+            ref={'ref':key[0],'version':key[1]};n=typename(ref);tid=key[0]+'@'+key[1]
+            glue.append(f'r[{json.dumps(tid)}]={{eprosima::fastdds::dds::TypeSupport(new amw_wire::{n}PubSubType()),[](const void* p)->std::shared_ptr<void>{{return std::make_shared<amw_wire::{n}>(to_wire(*static_cast<const {n}*>(p)));}},[](const void* p)->amw::cm::Sample{{return std::make_shared<const {n}>(from_wire(*static_cast<const amw_wire::{n}*>(p)));}}}};')
+        glue.append('return r;}')
+        transport=model['bundle']['deployment']['transport']
+        glue.insert(1,'#include "qos.hpp"')
+        glue.insert(1,'#include <utility>')
+        glue.append('amw::cm::BindingFactory binding(const std::string& instance, amw::cm::NetworkOptions network){return [instance,network]{amw::cm::TransportConfig c;')
+        glue.append(f'c.domain={transport["domain"]};c.shared_memory={str(transport["shared_memory"]).lower()};c.interface_address={json.dumps(transport["interface_address"])};')
+        for peer in transport['peers']:glue.append(f'c.peers.push_back({json.dumps(peer)});')
+        glue.append('c=amw::cm::apply_network_options(std::move(c),network);return amw::cm::fastdds::create(c,registry(),::amw_generated_qos::make(instance));};}')
     header=['#pragma once','#include "types.hpp"','#include <amw/cm/cm.hpp>','namespace amw_generated {']
     header.append(f'inline constexpr uint32_t domain_id = {transport["domain"]};')
     for aid,app in model['apps'].items():
@@ -142,9 +149,9 @@ def emit(model,root):
             for route in routes(model,iid):
                 e=route['event'];n=typename(e['type']);field=route['key'].replace('.','_');policy=route['policy']
                 glue.append('{amw::cm::Event e;')
-                for key,val in [('key',route['key']),('topic',route['topic']),('type_id',e['type']['ref']+'@'+e['type']['version'])]:glue.append(f'e.{key}={json.dumps(val)};')
-                for key in ['queue_samples','queue_bytes','history_depth','max_blocking_ms']:glue.append(f'e.policy.{key}={policy[key]};')
-                for key,value in [('discard_oldest',policy['overflow']=='discard_oldest'),('reliable',policy['reliability']=='reliable'),('transient_local',policy['durability']=='transient_local')]:glue.append(f'e.policy.{key}={str(value).lower()};')
+                for key,val in [('key',route['key']),('topic',route.get('topic','')),('type_id',e['type']['ref']+'@'+e['type']['version'])]:glue.append(f'e.{key}={json.dumps(val)};')
+                for key in (['queue_samples','queue_bytes'] if is_someip else ['queue_samples','queue_bytes','history_depth','max_blocking_ms']):glue.append(f'e.policy.{key}={policy[key]};')
+                for key,value in [('discard_oldest',policy['overflow']=='discard_oldest')]+([] if is_someip else [('reliable',policy['reliability']=='reliable'),('transient_local',policy['durability']=='transient_local')]):glue.append(f'e.policy.{key}={str(value).lower()};')
                 glue.append(f'e.validate=[](const void* p){{return valid(*static_cast<const {n}*>(p));}};e.size=[](const void* p){{return bytes(*static_cast<const {n}*>(p));}};')
                 if route['direction']=='provides':glue.append(f'{field}=amw::cm::Publisher<{n}>(runtime.add_publisher(e));')
                 else:glue.append(f'runtime.expect_subscription(e.key);{field}_event_=std::move(e);')
@@ -162,9 +169,10 @@ def emit(model,root):
                         header.append(f'private: amw::cm::Event {field}_event_; public:')
         header.append('};')
     header.insert(2,'#include <stdexcept>');header.append('}');glue.append('}')
-    write(root/'metadata/messages.idl','\n'.join(wire)+'\n');write(root/'generated/types.hpp','\n'.join(dto)+'\n');write(root/'generated/apps.hpp','\n'.join(header)+'\n');write(root/'generated/apps.cpp','\n'.join(glue)+'\n')
+    if not is_someip:write(root/'metadata/messages.idl','\n'.join(wire)+'\n')
+    write(root/'generated/types.hpp','\n'.join(dto)+'\n');write(root/'generated/apps.hpp','\n'.join(header)+'\n');write(root/'generated/apps.cpp','\n'.join(glue)+'\n')
     emit_guide(root)
-    emit_qos(model,root)
+    if not is_someip:emit_qos(model,root)
     project_json=json.dumps(model['bundle'],ensure_ascii=False,indent=2)+'\n'
     write(root/(model['bundle']['project']['project_id']+'.amw.json'),project_json)
     write(root/'metadata/model.resolved.json',project_json)
@@ -196,33 +204,37 @@ def generate(model, output, config, cancel=None):
     finally:lock.unlink(missing_ok=True)
 
 def _generate_locked(model,output,config,cancel):
-    jar=Path(config['generator_jar']).expanduser().resolve();java=config.get('java','java')
-    version=subprocess.run([java,'-jar',str(jar),'-version'],capture_output=True,text=True,check=True).stdout
-    if '4.3.0' not in version:raise ModelError('expected Fast DDS-Gen 4.3.0: '+version)
+    is_someip=model['bundle']['deployment']['binding']=='vsomeip'
+    jar=Path(config.get('generator_jar','')).expanduser().resolve();java=config.get('java','java')
+    if not is_someip:
+        version=subprocess.run([java,'-jar',str(jar),'-version'],capture_output=True,text=True,check=True).stdout
+        if '4.3.0' not in version:raise ModelError('expected Fast DDS-Gen 4.3.0: '+version)
     root=Path(tempfile.mkdtemp(prefix='.amw-generate-',dir=output.parent))
     backup=output.with_name(output.name+'.previous')
     try:
-        platforms=assemble(root,config,cancel)
-        emit(model,root);(root/'generated/wire').mkdir()
-        # Fast DDS-Gen otherwise shares /tmp/messages.idl.cc across concurrent projects.
-        preprocessed=root/'.gen-tmp';preprocessed.mkdir()
-        command=[java,'-jar',str(jar),'-t',str(preprocessed),'-replace','-flat-output-dir','-d',str(root/'generated/wire'),str(root/'metadata/messages.idl')]
-        with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as process:
-            try:
-                while True:
-                    if cancel is not None and cancel.is_set():
-                        process.terminate();process.communicate(timeout=5);raise ModelError('generation cancelled; previous output preserved')
-                    try:log=process.communicate(timeout=.1)[0];break
-                    except subprocess.TimeoutExpired:continue
-            except BaseException:
-                if process.poll() is None:process.kill();process.communicate()
-                raise
-        if process.returncode or not (root/'generated/wire/messagesPubSubTypes.hpp').is_file():raise ModelError('Fast DDS-Gen failed:\n'+log)
-        if cancel is not None and cancel.is_set():raise ModelError('generation cancelled; previous output preserved')
-        shutil.rmtree(preprocessed)
-        # Remove random staging paths from official generated comments for deterministic outputs.
-        for p in (root/'generated/wire').glob('*'):
-            if p.is_file():p.write_text(p.read_text(encoding='utf-8').replace(str(root),'${GENERATION_ROOT}'),encoding='utf-8')
+        platforms=assemble(root,config,cancel,binding=model["bundle"]["deployment"]["binding"])
+        emit(model,root)
+        if not is_someip:
+            (root/'generated/wire').mkdir()
+            # Fast DDS-Gen otherwise shares /tmp/messages.idl.cc across concurrent projects.
+            preprocessed=root/'.gen-tmp';preprocessed.mkdir()
+            command=[java,'-jar',str(jar),'-t',str(preprocessed),'-replace','-flat-output-dir','-d',str(root/'generated/wire'),str(root/'metadata/messages.idl')]
+            with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as process:
+                try:
+                    while True:
+                        if cancel is not None and cancel.is_set():
+                            process.terminate();process.communicate(timeout=5);raise ModelError('generation cancelled; previous output preserved')
+                        try:log=process.communicate(timeout=.1)[0];break
+                        except subprocess.TimeoutExpired:continue
+                except BaseException:
+                    if process.poll() is None:process.kill();process.communicate()
+                    raise
+            if process.returncode or not (root/'generated/wire/messagesPubSubTypes.hpp').is_file():raise ModelError('Fast DDS-Gen failed:\n'+log)
+            if cancel is not None and cancel.is_set():raise ModelError('generation cancelled; previous output preserved')
+            shutil.rmtree(preprocessed)
+            # Remove random staging paths from official generated comments for deterministic outputs.
+            for p in (root/'generated/wire').glob('*'):
+                if p.is_file():p.write_text(p.read_text(encoding='utf-8').replace(str(root),'${GENERATION_ROOT}'),encoding='utf-8')
         import hashlib
         files={}
         inode_hashes={}
@@ -233,9 +245,13 @@ def _generate_locked(model,output,config,cancel):
                 if identity not in inode_hashes:inode_hashes[identity]=sha256(p)
                 files[p.relative_to(root).as_posix()]=inode_hashes[identity]
         template_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        manifest={'tool_version':'0.2.0','layout_version':2,'platforms':platforms,'template_sha256':template_hash,'format_version':1,'model_sha256':digest(model['bundle']),'generator_version':'4.3.0','generator_sha256':hashlib.sha256(jar.read_bytes()).hexdigest(),'fastdds':'3.6.2.0','fastcdr':'2.3.6','files':files}
+        manifest={'tool_version':'0.2.0','layout_version':2,'platforms':platforms,'template_sha256':template_hash,'format_version':1,'model_sha256':digest(model['bundle']),'generator_version':'4.3.0','generator_sha256':None if is_someip else hashlib.sha256(jar.read_bytes()).hexdigest(),'fastdds':'3.6.2.0','fastcdr':'2.3.6','files':files}
+        manifest['binding']=model['bundle']['deployment']['binding']
+        if is_someip:
+            for key in ('generator_version','generator_sha256','fastdds','fastcdr'):manifest.pop(key)
+            manifest['vsomeip']='3.6.4'
         from .qos import VERSION as qos_version
-        manifest['qos_defaults_version']=qos_version
+        if not is_someip:manifest['qos_defaults_version']=qos_version
         write(root/'generation-manifest.json',json.dumps(manifest,indent=2,sort_keys=True)+'\n')
         if backup.exists():raise ModelError('previous generation backup exists; inspect before retry')
         if output.exists():output.rename(backup)

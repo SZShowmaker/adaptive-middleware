@@ -7,7 +7,7 @@
 | [生成流程](generation-flow.png) | JSON 怎么变成 IDL、src-gen，最后怎样编译为程序？ | [generation-flow.dot](generation-flow.dot) | [SVG](generation-flow.svg) |
 | [组件关系](component-map.png) | build-kit、CM、日志/时间、绑定、业务进程如何关联，后续模块放哪里？ | [component-map.dot](component-map.dot) | [SVG](component-map.svg) |
 
-PNG 用于文档预览，SVG 用于放大查看或放入设计文档。两者由同一份 DOT 源文件生成。图示描述当前 0.1.1 版本；灰色虚线框为规划内容，不代表已经实现。具体平台验证范围以 [验证记录](../VALIDATION.md) 为准。
+PNG 用于文档预览，SVG 用于放大查看或放入设计文档。两者由同一份 DOT 源文件生成。图示描述当前 0.2.0 的双绑定结构；灰色虚线框为规划内容，不代表已经实现。具体平台验证范围以 [验证记录](../VALIDATION.md) 为准。
 
 ## 修改图片
 

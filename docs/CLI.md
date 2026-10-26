@@ -1,5 +1,7 @@
 # 命令行使用参考
 
+`doctor` 新增 `--binding {fastdds,vsomeip}`，默认 fastdds。SOME/IP 示例：`./amw doctor --binding vsomeip`；`./amw generate --project examples/someip/project.cm.json --output out/delivery/someip-demo/src-gen`。validate/generate/build 从工程的 deployment.binding 选择组件，不使用命令行临时覆盖。
+
 以下命令在本仓库根目录执行。Linux 入口是 `./amw`，Windows 开发者 PowerShell 入口是 `.\amw.ps1`，后面的子命令和参数一致。
 
 ## 1. 五个命令分别做什么

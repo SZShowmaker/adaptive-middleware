@@ -1,5 +1,7 @@
 # 如何编写消息类型文件（JSON v1）
 
+通信组件由 `deployment.binding` 在整个工程统一选择 `fastdds` 或 `vsomeip`。Fast DDS 使用现有 `transport`/QoS；SOME/IP 使用独立 `deployment.someip`，`transport` 保留为切换兼容数据但在 SOME/IP 下不生效，策略只接受 CM 队列字段。完整可验证示例见 `examples/someip/project.cm.json`，配置字段、默认值和外部编码约定见 [SOME/IP 指南](SOMEIP.md)。
+
 这份文档面向需要为自己的 App 定义收发数据的开发者。你不需要先掌握 DDS 或 IDL；先列出“一条消息中有哪些字段”，再用下面的格式把它们写出来即可。
 
 **类型文件用来描述数据结构。** 例如“车速是一个浮点数，单位为 m/s”，写在类型文件中；某一时刻的车速 `12.5`，由业务程序在运行时填写并发送。配置工具根据类型文件生成 C++ 数据类型和通信代码。

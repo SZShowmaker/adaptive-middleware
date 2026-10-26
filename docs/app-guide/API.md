@@ -1,5 +1,7 @@
 # CM 接口介绍与调用规则
 
+本页公共接口由 Fast DDS 和 vSomeIP 两种后端共用。DDS 特有字段与实体说明不映射为 SOME/IP QoS；后者的 `SampleInfo`、matches、网络参数及路由宿主要求见 [SOMEIP.md](SOMEIP.md)。
+
 本文适用于各 App 的生成接口。代码中的具体类型、成员和实例名是**固定示例**，实际名称以自己的 `apps.hpp`、`types.hpp` 和配置快照为准。文中的“端口”是服务端口名称，不是 UDP 数字端口。
 
 ## 1. 找到自己的接口

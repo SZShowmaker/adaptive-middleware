@@ -13,7 +13,7 @@ def configuration(path):
     for key in ('sdk_prefix','generator_jar','java'):
         if key in c and c[key] and (key!='java' or '/' in c[key] or '\\' in c[key]):
             x=Path(c[key]).expanduser();c[key]=str(x if x.is_absolute() else (p.parent/x).resolve())
-    for entry in c.get('delivery_sdks',{}).values():
+    for entry in list(c.get('delivery_sdks',{}).values()) + list(c.get('vsomeip_delivery_sdks',{}).values()):
         for key in ('sdk_prefix',):
             x=Path(entry[key]).expanduser();entry[key]=str(x if x.is_absolute() else (p.parent/x).resolve())
         for key,value in entry.get('extra_files',{}).items():
@@ -28,6 +28,7 @@ def main(argv=None):
     parser=argparse.ArgumentParser(prog='amw');sub=parser.add_subparsers(dest='command',required=True)
     for command in ('validate','generate','gui','build','doctor'):
         p=sub.add_parser(command);p.add_argument('--config',default=str(ROOT/'config.local.json'))
+        if command=='doctor':p.add_argument('--binding',choices=['fastdds','vsomeip'],default='fastdds')
         if command!='doctor':p.add_argument('--project',default=str(ROOT/'examples/demo/project.cm.json'))
         if command in ('generate','build'):p.add_argument('--output',help='output directory (default: out/delivery/<project_id>/src-gen)')
         if command=='build':
@@ -38,7 +39,9 @@ def main(argv=None):
         if args.command=='validate':m=load_project(args.project);print(json.dumps({'valid':True,'types':len(m['types']),'apps':len(m['apps']),'instances':len(m['instances']),'warnings':m['warnings']},ensure_ascii=False));return 0
         c=configuration(args.config)
         if args.command=='doctor':
-            selected=profiles(c)
+            selected=profiles(c,args.binding)
+            if args.binding=='vsomeip':
+                print(json.dumps({'binding':'vsomeip','version':'3.6.4','delivery_sdks':{p:str(v[0]) for p,v in selected.items()}},indent=2));return 0
             result=subprocess.run([c.get('java','java'),'-jar',c['generator_jar'],'-version'],capture_output=True,text=True,check=True)
             assert '4.3.0' in result.stdout,'generator version mismatch'
             print(json.dumps({'delivery_sdks':{p:str(v[0]) for p,v in selected.items()},'generator':result.stdout.strip(),'binding':'fastdds'},indent=2));return 0

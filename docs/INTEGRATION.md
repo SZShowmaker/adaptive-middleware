@@ -1,5 +1,7 @@
 # 项目交付与业务接入
 
+生成包根据 deployment.binding 收集 Fast DDS 或 vSomeIP 的三平台 SDK；业务 CMake/DTO/App 接口共用。SOME/IP 的配置与外部互通见 [SOMEIP.md](SOMEIP.md)。
+
 从 0.2.0 开始，每个项目交付一个完整的 **src-gen/**。包内已包含生成接口、公共 CM/日志/时间源码、三个平台 DDS SDK、构建/部署规则和通用手册；应用开发者无需另行安装 AMW 或 DDS SDK。
 
 ## 维护者交付

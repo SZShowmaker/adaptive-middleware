@@ -2561,7 +2561,10 @@
           "const": 1
         },
         "binding": {
-          "const": "fastdds"
+          "enum": [
+            "fastdds",
+            "vsomeip"
+          ]
         },
         "transport": {
           "$ref": "#/definitions/transport"
@@ -3118,6 +3121,232 @@
                 }
               },
               "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "someip": {
+          "type": "object",
+          "properties": {
+            "network": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+              "default": "amw"
+            },
+            "log_level": {
+              "enum": [
+                "trace",
+                "debug",
+                "info",
+                "warning",
+                "error",
+                "fatal"
+              ],
+              "default": "warning"
+            },
+            "max_payload_bytes": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 16777216,
+              "default": 1048576
+            },
+            "endpoint_queue_bytes": {
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 1073741824,
+              "default": 4194304
+            },
+            "startup_timeout_ms": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 60000,
+              "default": 5000
+            },
+            "sd": {
+              "type": "object",
+              "properties": {
+                "multicast": {
+                  "type": "string",
+                  "default": "224.244.224.245"
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535,
+                  "default": 30490
+                },
+                "initial_delay_min": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16777215,
+                  "default": 10
+                },
+                "initial_delay_max": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16777215,
+                  "default": 100
+                },
+                "repetitions_base_delay": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16777215,
+                  "default": 200
+                },
+                "repetitions_max": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10,
+                  "default": 3
+                },
+                "ttl": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16777215,
+                  "default": 3
+                },
+                "cyclic_offer_delay": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16777215,
+                  "default": 1000
+                },
+                "request_response_delay": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16777215,
+                  "default": 10
+                }
+              },
+              "additionalProperties": false
+            },
+            "hosts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "default": "127.0.0.1"
+                  },
+                  "routing": {
+                    "type": "string",
+                    "default": ""
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "services": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "service_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65534,
+                    "default": 1
+                  },
+                  "major": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 254,
+                    "default": 1
+                  },
+                  "minor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967294,
+                    "default": 0
+                  },
+                  "events": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "event_id": {
+                          "type": "integer",
+                          "minimum": 32768,
+                          "maximum": 65534,
+                          "default": 32769
+                        },
+                        "eventgroup_id": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 65534,
+                          "default": 1
+                        },
+                        "transport": {
+                          "enum": [
+                            "udp",
+                            "tcp"
+                          ],
+                          "default": "udp"
+                        },
+                        "cycle_ms": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 3600000,
+                          "default": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "instances": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "default": "local"
+                  },
+                  "client_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65534,
+                    "default": 1
+                  },
+                  "external": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "ports": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "instance_id": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 65534,
+                          "default": 1
+                        },
+                        "udp_port": {
+                          "type": "integer",
+                          "minimum": 1024,
+                          "maximum": 65535,
+                          "default": 30500
+                        },
+                        "tcp_port": {
+                          "type": "integer",
+                          "minimum": 1024,
+                          "maximum": 65535,
+                          "default": 30500
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           },
           "additionalProperties": false

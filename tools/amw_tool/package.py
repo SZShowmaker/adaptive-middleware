@@ -47,10 +47,11 @@ def binary_machine(path):
     return None
 
 
-def profiles(config):
-    entries = config.get('delivery_sdks')
+def profiles(config, binding="fastdds"):
+    key = "vsomeip_delivery_sdks" if binding == "vsomeip" else "delivery_sdks"
+    entries = config.get(key)
     if not isinstance(entries, dict) or set(entries) != set(PLATFORMS):
-        raise ModelError('config.local.json: delivery_sdks must contain linux-x64, linux-arm64 and windows-x64; see config.example.json')
+        raise ModelError(f'config.local.json: {key} must contain linux-x64, linux-arm64 and windows-x64; see config.example.json')
     result = {}
     for platform in PLATFORMS:
         entry = entries[platform]
@@ -61,22 +62,34 @@ def profiles(config):
             raise ModelError(platform + ': invalid compiler identity')
         if (entry['compiler_id'] == 'MSVC') != (platform == 'windows-x64'):
             raise ModelError(platform + ': compiler does not match platform')
-        for relative, version in [('share/fastdds/cmake/fastdds-config.cmake', '3.6.2.0'),
-                                  ('lib/cmake/fastcdr/fastcdr-config.cmake', '2.3.6')]:
-            source = prefix / relative
-            if not source.is_file() or version not in source.read_text(encoding='utf-8'):
-                raise ModelError(f'{platform}: missing/wrong-version SDK {relative}; expected {version}')
-        if not any((prefix / d / 'foonathan_memory/cmake/foonathan_memory-config.cmake').is_file() for d in ('lib','share')):
-            raise ModelError(platform + ': foonathan_memory SDK missing')
-        libraries = ('bin/fastdds-3.6.dll', 'bin/fastcdr-2.3.dll', 'bin/foonathan_memory-0.7.4.dll') if platform == 'windows-x64' else (
-            'lib/libfastdds.so', 'lib/libfastcdr.so', 'lib/libfoonathan_memory-0.7.4.so')
-        for relative in libraries:
-            library = prefix / relative
-            if not library.is_file() or binary_machine(library) != platform:
-                raise ModelError(platform + ': SDK library has wrong architecture or is missing: ' + str(library))
-        for component in ('fastdds', 'fastcdr', 'foonathan_memory'):
-            if not any((prefix / 'share' / component).glob('LICENSE*')):
-                raise ModelError(platform + ': missing license for ' + component)
+        if binding == 'vsomeip':
+            version = prefix / 'lib/cmake/vsomeip3/vsomeip3ConfigVersion.cmake'
+            if not version.is_file() or '3.6.4' not in version.read_text():
+                raise ModelError(platform + ': vSomeIP 3.6.4 SDK required')
+            for component in ('vsomeip3', 'vsomeip3-cfg', 'vsomeip3-sd', 'vsomeip3-e2e'):
+                library = prefix / (('bin/' + component + '.dll') if platform == 'windows-x64' else ('lib/lib' + component + '.so'))
+                if not library.is_file() or binary_machine(library) != platform:
+                    raise ModelError(platform + ': missing/wrong architecture ' + str(library))
+            for license_file in ('vsomeip-MPL-2.0.txt','boost-BSL-1.0.txt'):
+                if not (prefix / 'licenses' / license_file).is_file():
+                    raise ModelError(platform + ': missing license ' + license_file)
+        else:
+            for relative, version in [('share/fastdds/cmake/fastdds-config.cmake', '3.6.2.0'),
+                                      ('lib/cmake/fastcdr/fastcdr-config.cmake', '2.3.6')]:
+                source = prefix / relative
+                if not source.is_file() or version not in source.read_text(encoding='utf-8'):
+                    raise ModelError(f'{platform}: missing/wrong-version SDK {relative}; expected {version}')
+            if not any((prefix / d / 'foonathan_memory/cmake/foonathan_memory-config.cmake').is_file() for d in ('lib','share')):
+                raise ModelError(platform + ': foonathan_memory SDK missing')
+            libraries = ('bin/fastdds-3.6.dll', 'bin/fastcdr-2.3.dll', 'bin/foonathan_memory-0.7.4.dll') if platform == 'windows-x64' else (
+                'lib/libfastdds.so', 'lib/libfastcdr.so', 'lib/libfoonathan_memory-0.7.4.so')
+            for relative in libraries:
+                library = prefix / relative
+                if not library.is_file() or binary_machine(library) != platform:
+                    raise ModelError(platform + ': SDK library has wrong architecture or is missing: ' + str(library))
+            for component in ('fastdds', 'fastcdr', 'foonathan_memory'):
+                if not any((prefix / 'share' / component).glob('LICENSE*')):
+                    raise ModelError(platform + ': missing license for ' + component)
         for relative, source in entry.get('extra_files', {}).items():
             safe_relative(relative)
             if not Path(source).is_file():
@@ -85,13 +98,14 @@ def profiles(config):
     return result
 
 
-def assemble(root, config, cancel=None):
-    selected = profiles(config)
+def assemble(root, config, cancel=None, binding="fastdds"):
+    selected = profiles(config, binding)
     runtime = root / 'runtime'
     for directory in ('include', 'src', 'third_party/tinyxml2'):
         shutil.copytree(ROOT / directory, runtime / directory)
     shutil.copytree(ROOT / 'tools/package', root, dirs_exist_ok=True)
     shutil.copyfile(ROOT / 'cmake/AmwRuntime.cmake', root / 'cmake/AmwRuntime.cmake')
+    (root / 'cmake/Binding.cmake').write_text(f'set(AMW_BINDING {binding})\n', encoding='utf-8')
     (root / 'config').mkdir()
     shutil.copyfile(ROOT / 'docs/app-guide/examples/logging.xml', root / 'config/logging.xml')
     metadata = {}
@@ -115,7 +129,7 @@ def assemble(root, config, cancel=None):
             shutil.copyfile(real, target)
             copied[real] = target
 
-        for directory in ('include', 'lib', 'share', 'bin'):
+        for directory in ('include', 'lib', 'share', 'bin', 'licenses'):
             for source in sorted((prefix / directory).rglob('*')):
                 if source.is_file():
                     if directory == 'bin' and source.suffix.lower() != '.dll':
@@ -135,5 +149,6 @@ def assemble(root, config, cancel=None):
             f'set(AMW_SDK_COMPILER_ID {entry["compiler_id"]})\n'
             f'set(AMW_SDK_COMPILER_MAJOR {entry["compiler_major"]})\n', encoding='utf-8')
         metadata[platform] = {'compiler_id': entry['compiler_id'], 'compiler_major': entry['compiler_major'],
-                              'fastdds': '3.6.2.0', 'fastcdr': '2.3.6', 'linkage': 'shared'}
+                              'binding': binding, 'linkage': 'shared',
+                              **({'vsomeip': '3.6.4'} if binding == 'vsomeip' else {'fastdds': '3.6.2.0', 'fastcdr': '2.3.6'})}
     return metadata

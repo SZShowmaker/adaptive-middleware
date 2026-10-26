@@ -22,5 +22,22 @@
       "compiler_id": "MSVC",
       "compiler_major": 19
     }
+  },
+  "vsomeip_delivery_sdks": {
+    "linux-x64": {
+      "sdk_prefix": "/path/to/vsomeip-sdk/linux-x64",
+      "compiler_id": "GNU",
+      "compiler_major": 11
+    },
+    "linux-arm64": {
+      "sdk_prefix": "/path/to/vsomeip-sdk/linux-arm64",
+      "compiler_id": "GNU",
+      "compiler_major": 9
+    },
+    "windows-x64": {
+      "sdk_prefix": "/path/to/vsomeip-sdk/windows-x64",
+      "compiler_id": "MSVC",
+      "compiler_major": 19
+    }
   }
 }

@@ -1,8 +1,8 @@
 # Adaptive Middleware
 
-这是一个 C++17 通信中间件和配套配置工具。工程师用 JSON 定义消息，在界面中配置 App 的输出和输入，然后生成 IDL、C++ 消息类型、App 通信接口及 CMake 文件。业务程序通过这些接口发布、订阅完整消息。
+这是一个 C++17 通信中间件和配套配置工具。工程师用 JSON 定义消息，在界面中配置 App 的输出和输入，然后生成 C++ 消息类型、App 通信接口、所选组件的编码代码及 CMake 文件（Fast DDS 路径同时生成 IDL）。业务程序通过这些接口发布、订阅完整消息。
 
-目前版本为 0.2.0，底层使用 Fast DDS 3.6.2.0、Fast CDR 2.3.6 和 Fast DDS-Gen 4.3.0。Linux 和 Windows 已验证基本收发，ARM 已验证交叉编译，具体范围见 [验证记录](docs/VALIDATION.md)。
+目前版本为 0.2.0，工程统一选择 Fast DDS 3.6.2.0 或 vSomeIP 3.6.4；生成的业务 DTO/App 接口保持一致。DDS 使用 Fast CDR 2.3.6 和 Gen 4.3.0；SOME/IP 可按输出选择 UDP/TCP，并交付外部互通编码约定。支持范围与限制见 [SOME/IP 指南](docs/SOMEIP.md) 和 [验证记录](docs/VALIDATION.md)。
 
 继续维护本仓库或在此目录新开 AI 对话，请先读 [开发交接与前情提要](DEVELOPMENT_CONTEXT.md) 和 [仓库维护约定](AGENTS.md)。
 
@@ -33,9 +33,11 @@
 [放大查看 SVG](docs/diagrams/generation-flow.svg)
 
 
-每个项目只交付一个完整 **src-gen/**，包含生成接口、公共 CM/日志/时间源码、Linux x64 / ARM64 Linux / Windows x64 SDK 和通用手册。根目录自动附带 `<工程ID>.amw.json`，可通过工作台“打开工程”恢复本次生成使用的完整配置。应用通过一个 CMake 入口接入，不再另行安装中间件和 DDS SDK。ARM 工具链路径可在编译时指定。
+每个项目只交付一个完整 **src-gen/**，包含生成接口、公共 CM/日志/时间源码、Linux x64 / ARM64 Linux / Windows x64 SDK 和通用手册。根目录自动附带 `<工程ID>.amw.json`，可通过工作台“打开工程”恢复本次生成使用的完整配置。应用通过一个 CMake 入口接入，不再另行安装中间件和通信 SDK。ARM 工具链路径可在编译时指定。
 
 生成代码和编译程序是两个步骤：生成完成会得到 C++ 源文件；要得到 Linux 库、Windows .lib/.dll 或可执行程序，使用包内对应平台 SDK，并准备匹配的编译器。
+
+`vsomeip-build-kit` 同样作为独立 SDK 提供者，只在生成 SOME/IP 项目时引入其产物；两种 build-kit 均不复制到本仓库。
 
 `fastdds-build-kit` 是另一个独立仓库，负责从第三方源码构建 SDK 和生成器。本仓库通过 `config.local.json` 引用它提供的 SDK 安装目录、Gen JAR 和 Java 路径。也可以使用同事交付的相同版本产物，不要求两个仓库放在固定位置。
 

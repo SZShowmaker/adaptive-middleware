@@ -451,3 +451,63 @@ python3 tests/browser_qos.py
 公开说明改用通用平台名称，清理内部项目标识和专用证据目录名称；本机配置、原始证据与已有生成物保留。当前候选公共文件的已知内部标识与路径扫描、Git 忽略边界、差异格式检查通过；三平台 SDK/Gen 的 doctor 和 demo 模型 validate 通过。未修改运行库或生成器，未重跑 C++、GUI 或板端通信测试。
 
 当前文件整理后，以完整快照建立新的单提交 main；旧 Git 数据与个人引用完整保存在仓库外的本地备份中，不带入公开仓库。旧远程地址不继承，推送由维护者自行完成。先前文件检查报告仍在忽略的 local/ 中。此次 Git 基线整理不改变代码、依赖或既有平台验证范围。
+
+## 2026-10-23：项目级 vSomeIP 接入
+
+本轮只修改中间件仓库及忽略的本机配置/验证产物。两个 build-kit 保持独立，没有修改其源码；没有操作目标板或业务项目。Windows 检查在临时目录中构建运行，未更新现有上位机。
+
+| 检查 | 本轮证据 |
+|---|---|
+| 模型、schema、生成与交付 | 全量 Python 51 项通过，SOME/IP 专项 9 项通过；schema 同步检查通过。验证默认值/ID 稳定、冲突/非法配置、大 UDP 载荷拒绝、外部实例、三平台 SDK、无 DDS/Gen 的 SOME/IP 生成、工程快照与生成保护。 |
+| 应用 API | 相同业务定义下，两种生成包的 `apps.hpp` 与 `types.hpp` 字节一致；原 demo 业务源码未修改即可链接两个后端。 |
+| Linux 构建与运行库 | 两个后端分别构建；6 项 CTest 均通过，包括独立 SOME/IP 编码黄金字节、非法 UTF-8/长度/截断测试。 |
+| Fast DDS 旧功能 | 隔离网络内原 integration.py 通过：两类消息、双订阅者离开、另一服务实例隔离。 |
+| Linux SOME/IP 同机 | 两种进程启动顺序、独立 vSomeIP 应用手写载荷双向互通通过；3 轮启停共收 90 帧，并验证重复实例拒绝、无效网络参数失败、宿主缺席启动超时后的重试和并发 matches/stop。 |
+| Linux SOME/IP UDP/TCP | 两个独立 net namespace 以 veth 连接：生成应用各收到 147 条 frame/health；独立消费者各收到 148 条；独立提供者到 CM 收到 180/179 条，全部 invalid=0。AF_PACKET 抓包确认 frame Event 为 IP protocol 6/TCP 通知，health 为 17/UDP 通知。存在发现/启动/退出时间差，数量不是丢包率或性能测量。 |
+| Windows x64 | MSVC 19.44 Release 构建；6 项 CTest 通过。3 轮启停与并发检查共收 90 帧；独立进程消费者先启动收到 99/99、提供者先启动收到 146/146、独立消费者收到 183/183、独立提供者到 CM 收到 144/144，invalid 均为 0。 |
+| ARM64 Linux | GNU 9.2 交叉编译 CM/绑定/生成接口及两个示例成功；本轮未上板运行。 |
+| 通用手册 | `guide/SOMEIP.md` 原样复制并纳入清单保护；固定发布/订阅/日志示例链接 SOME/IP 生成包编译通过。 |
+| 可视化配置 | Linux Chromium：组件切换确认、SOME/IP 默认值、TCP 输出、Event ID 冲突错误后重试、SD TTL、节点地址、队列修改、校验、撤销恢复 Fast DDS 和原 QoS 表单，未出现脚本错误。 |
+
+本轮运行日志保存在忽略的 `out/verification/someip/`、`out/verification/someip-network/` 和 `out/verification/someip-integration/`。这些日志属于本机证据，不作为公共源码提交。虚拟跨节点网络验证不等于实际设备到 Windows 的以太网联调；独立测试应用仍使用 vSomeIP 3.6.4，不等于完成其他厂商协议栈认证。
+
+### 已知限制与修正
+
+首次强制将 Linux 本机路由改成 TCP 时，接收者充当宿主会出现已订阅却没有通知；恢复 SDK 默认 Unix-domain IPC 后 Linux 双启动顺序通过。Windows SDK 默认本机 TCP 也复现了路由宿主订阅其他本机提供者时的异常。本次未修改第三方 SDK，而是生成时明确宿主、默认优先选提供者；这使已测单向场景可用。模型会对“宿主订阅其他本机提供者”给出 Windows 限制警告，复杂循环拓扑仍需后续解决。宿主退出后的高可用/自动接管未实现。
+
+SOME/IP-TP、RPC/Field、E2E/安全、多种序列化布局、Windows 同机多项目路由端口编排、长期压力/容量、硬实时和物理跨设备验证均不在本轮已验证范围。UDP 最大消息体 1392 字节，大消息使用 TCP；外部应用必须遵守显式 someip-be-v1 载荷契约。
+
+### 复现新增检查
+
+在仓库根目录，先完成 [SOME/IP 环境配置](SOMEIP.md)，将三平台 SDK 写入被忽略的 config.local.json：
+
+```bash
+./amw doctor --binding vsomeip
+./amw validate --project examples/someip/project.cm.json
+./amw build --project examples/someip/project.cm.json \
+  --output out/verification/someip/src-gen --build-dir out/build/someip --demo
+ctest --test-dir out/build/someip --output-on-failure
+out/build/someip/someip_lifecycle_test
+python3 tests/someip_integration.py out/build/someip out/verification/someip/src-gen
+```
+
+后两项会创建本机通信端点；应在没有同名示例实例运行的环境执行，预期退出码 0。失败时查看打印的日志目录，先检查路由宿主、环境覆盖和实例冲突。
+
+真实 UDP/TCP 路径的隔离验证需要 Linux `iproute2`/`util-linux`、允许无特权 user/net namespace 的内核，以及本机原生 SDK：
+
+```bash
+python3 tests/someip_network.py --prepare
+unshare --user --map-root-user --net python3 tests/someip_network.py --run
+```
+
+第一条生成独立测试工程并构建；第二条创建 veth 和仅存在于临时命名空间内的 SD 组播路由，运行三组收发并抓取通知。预期 `out/verification/someip-network/result.json` 为 `passed=true`，协议列表包含 `[6,1]` 和 `[17,2]`。脚本拒绝在生成时记录的宿主网络或已有活动接口的网络中配置设备；退出时测试命名空间销毁。不支持 namespace 的环境应换用专用测试机，不应照搬其中地址去修改真实业务网络。
+
+可选 GUI 验证需在可运行的 Python 环境安装 Playwright 及其 Chromium，且 `python3` 可导入 jsonschema：`python3 tests/browser_someip.py`。浏览器在另一虚拟环境时可用 `AMW_PYTHON` 指定启动本地编辑器的 Python。该测试只修改内存草稿，不保存或生成用户工程。
+
+## 2026-10-26：提交前复核与实机验证入口
+
+补充 [ARM64 板端到 Windows 操作步骤](SOMEIP_BOARD_VALIDATION.md)，以及 `examples/someip/CMakeLists.txt` 独立构建/部署入口，复用原 demo 发布和订阅源码。按指南生成双节点测试工程，真实校验通过；使用示例占位地址编译，不代表已部署到实际网络。
+
+新增入口在 Linux x64 和 ARM64 GNU 9.2 上完成 Release 编译与 CMake install，安装目录包含两个程序、通信共享库和配置；ARM 程序确认为 AArch64。此轮未重新执行 Windows 构建，Windows 运行结论仍以 2026-10-23 记录为准。全量 Python 51 项通过（98.653 秒）；两个现有后端构建的 CTest 各 6 项通过，schema 同步及 diff 格式检查通过。公共文件扫描未发现企业代号或个人绝对路径，个人配置与产物未被 Git 跟踪，两个 build-kit 工作区保持干净。
+
+本轮未登录目标板，未修改网络或业务应用。vSomeIP 生成 App 的物理板端到 Windows 验收仍待执行，不能用已有 Fast DDS 板端记录或独立 build-kit 的库测试替代。此次本机日志位于忽略的 `out/verification/someip/commit-review/`。

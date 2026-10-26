@@ -116,11 +116,14 @@ def validate(bundle):
     # An editor bundle contains three separately persisted source models.
     object_(bundle,['types','project','deployment'])
     library,project,dep=(bundle[k] for k in ('types','project','deployment'))
-    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections']);object_(dep,['format_version','binding','transport','policies','instances'],['qos'])
+    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip'])
     for obj in (library,project,dep):
         if type(obj['format_version']) is not int or obj['format_version']!=1:fail('format_version','only version 1 supported')
     name(project['project_id'],'project_id')
-    if dep['binding']!='fastdds':fail('binding','only fastdds is implemented; vsomeip is phase 2')
+    if dep['binding']=='vsomeip':
+        from . import someip
+        bundle=someip.normalize(bundle)
+        library,project,dep=(bundle[k] for k in ('types','project','deployment'))
     types,order=validate_types(library)
     services=unique(project['service_interfaces'],'id','services')
     for sid,s in services.items():
@@ -211,6 +214,12 @@ def validate(bundle):
         allowed={e['key'] for e in routes(result,iid)}
         if set(instance.get('event_policies',{}))-allowed:fail(iid,'unknown event policy override key')
     result['warnings']=[]
+    if dep['binding']=='vsomeip':
+        result['qos']={}
+        if dep.get('qos') or any(i.get('qos') for i in instances.values()):fail('qos','DDS QoS is only available with fastdds')
+        for pid,p in policies.items():
+            if set(p)-{'queue_samples','queue_bytes','overflow'}:fail(pid,'SOME/IP policies accept only CM queue settings; configure transport per output')
+        return someip.validate(result,fail)
     result['qos']={iid:qos.instance_values(dep,i) for iid,i in instances.items()}
     for iid,groups in result['qos'].items():
         for scope,values in groups.items():qos.check_values(scope,values,iid+'.qos.'+scope,fail)
@@ -259,6 +268,11 @@ def routes(model,iid):
                                'qos':qos.effective('writer' if direction=='provides' else 'reader',policy=policy),
                                'topic_qos':qos.effective('topic',policy=policy),
                                'service_instance':service_instance,'topic':'amw/v1/'+service['id']+'/'+service['version']+'/'+service_instance+'/'+str(event['id'])})
+                if dep['binding']=='vsomeip':
+                    from .someip import route_config
+                    result[-1]['someip']=route_config(model,iid,port,event,direction)
+                    result[-1].pop('qos');result[-1].pop('topic_qos');result[-1].pop('topic')
+                    result[-1]['policy']={k:policy[k] for k in ('queue_samples','queue_bytes','overflow')}
     return result
 
 def load_project(path):

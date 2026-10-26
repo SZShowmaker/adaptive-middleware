@@ -1,5 +1,7 @@
 # 应用运行时：发送、回调、队列和启停
 
+本页公共 CM 生命周期适用于两种绑定。文中的 Participant、DDS 历史缓存和 DDS QoS 仅适用于 Fast DDS。SOME/IP 的服务发现、路由宿主启动顺序、匹配数、来源时间戳与传输限制见 [SOME/IP 应用接入](app-guide/SOMEIP.md)。发送成功均不表示远端业务处理完成。
+
 本文面向调用生成接口的 C++ 开发者。已经生成和编译成功后，仍需要按这些规则使用接口，才能正确处理过载、停止和多线程访问。代码入口见 [接入指南](INTEGRATION.md)。
 
 ## 1. 推荐的生命周期
@@ -98,7 +100,7 @@ SampleInfo 中 receive_steady_ns 是本机单调时钟接收时间；dds_source_
 
 ## 7. 传输模式的范围
 
-当前后端使用 UDP，可配置增加普通 Shared Memory Transport；Data-sharing 默认关闭，可在 QoS 表单中配置 off/auto/on，约束和生效条件见 [QoS 指南](QOS.md)。共享内存是否实际参与传输取决于两端环境；2026-10-20 已在 Linux x64 隔离环境验证普通 SHM 与 UDP 双订阅，并通过屏蔽 UDP 业务数据确认同机 SHM 路径。同日 ARM64 板端通过 SHM 接收栈定位并修复匹配查询死锁，修复后完成 180 秒连续接收与定时停止，具体范围见 [验证记录](VALIDATION.md)。这些结果不代表跨设备、长期负载或 Data-sharing 已验证。当前没有零拷贝、RPC、恰好一次处理或硬实时保证，协议扩展计划见 [路线图](ROADMAP.md)。
+Fast DDS 后端使用 UDP，可配置增加普通 Shared Memory Transport；Data-sharing 默认关闭，可在 QoS 表单中配置 off/auto/on，约束和生效条件见 [QoS 指南](QOS.md)。共享内存是否实际参与传输取决于两端环境；2026-10-20 已在 Linux x64 隔离环境验证普通 SHM 与 UDP 双订阅，并通过屏蔽 UDP 业务数据确认同机 SHM 路径。同日 ARM64 板端通过 SHM 接收栈定位并修复匹配查询死锁，修复后完成 180 秒连续接收与定时停止，具体范围见 [验证记录](VALIDATION.md)。这些结果不代表跨设备、长期负载或 Data-sharing 已验证。当前没有零拷贝、RPC、恰好一次处理或硬实时保证，协议扩展计划见 [路线图](ROADMAP.md)。
 
 ## 启动网络覆盖
 

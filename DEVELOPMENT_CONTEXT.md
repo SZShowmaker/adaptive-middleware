@@ -2,7 +2,7 @@
 
 > 2026-10-15 清理说明：按用户要求已清空仓库 out/，历史草稿、生成包、构建缓存及验证日志/截图均已删除。本文中的历史验证结论保留，但指向 out/ 的历史证据路径已不可用；需要时重新运行相应检查生成。
 
-最后整理：2026-10-22。当前功能基线：中间件 **0.2.0**，包含单目录交付、QoS 配置、GUI 工程与类型管理以及启动网络参数；接手时以 Git 状态和提交历史为准。本文面向接手开发的工程师和 AI，保存已确认的需求、设计原因、实现位置与验证边界；应用接口的详细说明在 [通用开发手册](docs/app-guide/README.md)。
+最后整理：2026-10-26。当前功能基线：中间件 **0.2.0**，包含单目录交付、项目级 Fast DDS/vSomeIP 选择、独立通信配置表单、GUI 工程与类型管理以及启动网络参数；接手时以 Git 状态和提交历史为准。本文面向接手开发的工程师和 AI，保存已确认的需求、设计原因、实现位置与验证边界；应用接口的详细说明在 [通用开发手册](docs/app-guide/README.md)。
 
 **先读本文件和 [AGENTS.md](AGENTS.md)，再检查当前 Git 状态。** 本文是交接快照，后续代码和用户的新指示可能已经变化。不能把这里列出的后续方向当作本次任务的自动执行指令，也不要把历史验证当成本次修改后的测试结果。
 
@@ -34,6 +34,7 @@
 | 类型与契约 | JSON Schema + 语义校验；类型、服务接口、Event、App、部署实例分层；支持固定宽度基本类型、枚举、受限字符串/序列、定长数组等。 |
 | 代码生成与打包 | 生成完整 src-gen：generated/ 业务 DTO/App/官方 DDS 代码，runtime/ 公共模块源码，dependencies/ 三平台 SDK，以及根目录 <工程ID>.amw.json、CMake、配置、metadata、手册和全包摘要清单。 |
 | CM | 类型化发布、订阅回调、样本所有权、有界队列、溢出策略、启停与回滚、错误和统计。 |
+| SOME/IP 绑定 | vSomeIP 3.6.4，独立 build-kit 三平台 SDK；项目统一选择，按输出配置 UDP/TCP；显式服务/事件标识、SD、节点、队列和编码契约；见 [SOMEIP.md](docs/SOMEIP.md)。 |
 | DDS 绑定 | Fast DDS 3.6.2.0 + Fast CDR 2.3.6；官方 Fast DDS-Gen 4.3.0。默认 UDP，可配置普通共享内存传输；Data-sharing 默认关闭，可通过 QoS 表单配置。 |
 | GUI | 本地配置页面；结构化新建/编辑结构体和枚举、嵌套字段/数组/有界列表，或导入类型/工程；配置 App/输入/输出（默认单输出组、自动输入命名、按需分组与编辑订阅）、校验/生成 src-gen/保存、撤销重做；工程状态和逻辑数据流图；固定高度类型库、侧边类型/引用详情、应用/流图视图切换与按需展开的结果/部署。 |
 | QoS | 标准/扩展参数目录、默认值、结构化表单、模板/实例/端点覆盖、公共校验；生成私有 qos.hpp 与完整有效快照。支持范围和明确未接入项见 docs/QOS.md。 |
@@ -41,7 +42,7 @@
 | 时间工具 | 带日期/时区的时间戳、Unix/单调时钟和 Stopwatch 耗时测量，可独立于 DDS 使用。 |
 | 开发者交付 | 通用手册和固定示例原样附带到生成包的 `guide/`，从 src-gen 根目录的 README 进入。 |
 
-尚未实现：vsomeip、Method/RPC、Field、完整动态服务发现/选源、单服务独立 offer/stop、SM/EM/健康监督、ARXML、配置热加载。没有零拷贝或硬实时保证。具体状态以 [验证记录](docs/VALIDATION.md) 和当前代码为准。
+尚未实现：Method/RPC、Field、完整动态服务发现/选源、单服务独立 offer/stop、SM/EM/健康监督、ARXML、配置热加载。没有零拷贝或硬实时保证。具体状态以 [验证记录](docs/VALIDATION.md) 和当前代码为准。
 
 ## 3. 仓库与依赖的关系
 
@@ -52,7 +53,7 @@ fastdds-build-kit
             ↓ 通过本地路径引用
 adaptive-middleware
   ├─ JSON / GUI / 校验 / 生成器
-  ├─ 共用 CM 运行库与 Fast DDS 绑定
+  ├─ 共用 CM 运行库与所选 Fast DDS / vSomeIP 绑定
   └─ 共用日志与时间基础库
             ↓ 一个完整 src-gen（生成接口 + 公共源码 + 三平台 SDK + 手册）
 业务工程
@@ -93,13 +94,13 @@ ARM 交付包自带 toolchains/aarch64-linux.cmake，工具链根目录由应用
 
 业务消息是普通 C++ DTO，DDS wire 类型是后端细节，二者当前有转换和复制。CM 与绑定运行库共用，不为每个 App 再生成一份线程实现。`NetworkBinding` / `Writer` / `Reader` 是协议实现边界。
 
-一个业务构建目前只接一套生成契约：target 为 `amw_project`，命名空间为 `amw_generated`。需要多个服务时先在配置工程中合并，不把两个独立生成包同时加入同一构建。交付一个完整 src-gen 根目录；应用 add_subdirectory(src-gen) 并链接 amw::app（保留 amw_project），无需另安装中间件/DDS SDK。amw_deploy 提供共享库和默认日志配置的构建/安装部署；已部署 XML 不覆盖。
+一个业务构建目前只接一套生成契约：target 为 `amw_project`，命名空间为 `amw_generated`。需要多个服务时先在配置工程中合并，不把两个独立生成包同时加入同一构建。交付一个完整 src-gen 根目录；应用 add_subdirectory(src-gen) 并链接 amw::app（保留 amw_project），无需另安装中间件/通信 SDK。amw_deploy 提供共享库和默认日志配置的构建/安装部署；已部署 XML 不覆盖。
 
 ### 5.2 CM 生命周期
 
 - 先构造 App、注册全部输入回调，再 `runtime.start()`；第一次 start 即冻结端点配置，包括启动失败的情况。
 - `try_publish()` 成功只表示本地入队，不表示 DDS 写入成功、远端收到或业务处理完成。
-- 一个 Runtime 对应自己的 Participant；同 Runtime 的端点共用它。每个通信端点目前有自己的工作线程，不同订阅可能并发回调。
+- Fast DDS 下一个 Runtime 对应自己的 Participant；SOME/IP 下对应自己的 application，共享本节点 routing manager。每个通信端点目前有自己的工作线程，不同订阅可能并发回调。
 - 回调拿到 `shared_ptr<const T>`；需延后处理时保留所有权。回调依赖的业务资源必须覆盖回调和 App 停止期间的生命周期。
 - CM `stop()` 会丢弃尚未处理的队列，等待正在执行的操作结束，**不是 flush**。
 - 回调中需要停止时调用 `request_stop()`，由外部控制线程完成 stop；不能在自己的回调中销毁 App。
@@ -117,6 +118,16 @@ ARM 交付包自带 toolchains/aarch64-linux.cmake，工具链根目录由应用
 表单“应用”检查字段/局部一致性，完整校验与生成检查连线两端 requested/offered、资源、分区和引用。生成私有 `generated/qos.hpp`，输出 `metadata/qos.effective.json`，清单记录默认值版本。DDS 对象只进入 Fast DDS 绑定；公共 CM/DTO 保持独立。默认流量控制器使用 SDK 常量映射，不能猜测内部字符串。
 
 官方尚未实现的 7 类标准 QoS，以及需要额外 CM/部署能力的手动活性、持久化服务、安全、部分发现/传输等选项在界面标注不可用；详细矩阵以 docs/QOS.md 为准，不把“全量配置方向”当作全部成员已实现。不会静默接受未知覆盖。修改字段目录后运行 schema 同步和检查，修改生成映射应实际编译验证。
+
+### 5.2.2 SOME/IP 配置与运行
+
+本轮用户已授权实现：整个项目统一选择 fastdds 或 vsomeip，生成 DTO/App 与公共 CM API 保持一致；更换组件仍要重新生成和编译。DDS QoS 只适用于 Fast DDS，SOME/IP 使用独立默认值和表单，包括每输出 UDP/TCP、服务/事件/实例/客户端 ID、版本、部署节点、端口、SD 和资源。共用 CM 队列策略可按实例/端点分配。
+
+外部提供者可在工程中声明为 external 契约实例。线上载荷固定为 someip-be-v1：大端、无对齐/结构体长度、序列用 uint32 字节长度、UTF-8 BOM/NUL、枚举 int32。对端必须按 `metadata/someip-contract.json` 对齐，不能认为任何 SOME/IP 应用天然互通。UDP 上界 1392 字节；大消息选择 TCP，没有 SOME/IP-TP。
+
+生成器明确选定每节点路由宿主（留空时优先选提供者），必须覆盖其他本机进程的生命周期。其他进程可在启动超时内等待，超时返回失败可重试。Linux 保留 SDK 默认 Unix-domain IPC；Windows 为默认本机 TCP。Windows 宿主自身订阅其他本机提供者通知存在实测限制，默认提供者宿主支持已测单向场景；复杂循环拓扑和多项目路由端口编排未完成。SOME/IP 匹配数是发现+订阅状态，不是精确远端应用计数/健康，也不是传输路径证明。
+
+源码入口：`tools/amw_tool/someip.py`、`someip_generate.py`、`src/vsomeip_binding.cpp`、`ui/someip.js`。选中 vSomeIP 后不调用 Java/Gen、不打包 DDS SDK。嵌入配置以私有临时文件交给 SDK，正常停止清理；拒绝环境/CWD 配置覆盖，不增加热更新。SDK 与本机工具链路径只存在忽略的本机配置中，未修改两个 build-kit。
 
 ### 5.3 日志与时间：用户已确认的范围
 
@@ -236,6 +247,15 @@ ctest --test-dir out/build/log-only --output-on-failure
 
 详细时间和范围在 [VALIDATION.md](docs/VALIDATION.md)。其他业务项目在板端运行过某版 Fast DDS，不代表这套新中间件也已经通过板端验证。
 
+### 2026-10-23 当前双绑定验证摘要
+
+- Python 全量 51 项通过；SOME/IP 专项 9 项通过。包括三平台包、无需 Gen、DTO/App 接口一致和手改保护。
+- Linux 两种后端构建和 6 项 CTest 通过；Fast DDS 隔离 UDP 旧集成回归通过。
+- SOME/IP Linux/Windows 本机双启动顺序、独立 vSomeIP 手写载荷双向互通通过；两平台重复启停、重复实例失败、启动超时后重试、并发 matches/stop 通过。Windows Release MSVC 构建和 6 项 CTest 通过。
+- Linux 双网络命名空间 + veth 的生成应用及独立应用双向互通通过；抓包确认 frame 为 TCP 通知、health 为 UDP 通知。这是虚拟跨节点网络，不是物理跨机/板端验证。
+- ARM64 GNU 9.2 交叉编译通过，未上板。SOME/IP 通用手册固定 C++ 示例编译通过。Linux 浏览器配置/默认值/错误重试/组件切换/撤销验证通过。
+- 本轮日志位于忽略的 out/verification/someip、someip-network、someip-integration；详细复现与已知限制见 docs/VALIDATION.md。原有历史记录不替代本轮证据。
+
 ### 通用回归数据
 
 类型搜索和工作台浏览器测试统一读取 `tests/fixtures/sample-types.cmtypes.json`，这是独立编写的 22 个结构体的模拟数据，不依赖业务头文件。样本和正式测试必须一起提交；业务配置不作为产品内置协议。原业务目录和业务样本已移出仓库，公共说明不再引用它们。
@@ -244,16 +264,7 @@ ctest --test-dir out/build/log-only --output-on-failure
 
 当前已完成单目录交付：用户确认只交付完整 src-gen，首批覆盖 native Linux、Windows 上位机及 ARM64 Linux，嵌入式工具链路径可配置。公共 API/通信语义保持原基线，三平台依赖打包不等于板端验证。新对话从用户的新任务开始，不自动推进下列路线图。
 
-用户此前提出的第二阶段之一是：把 **vsomeip** 加到公共 CM 之下，与 DDS 作为并列 Network Binding，并由配置界面选择协议。目前仍未实现，只有 [ROADMAP.md](docs/ROADMAP.md) 中的方向；不要因读到这里就开始迁移。
-
-正式开展该阶段前，需要明确：
-
-- 绑定选择按整个部署还是按服务；是否允许同一进程同时使用两种绑定。
-- 服务/实例/Event 到 SOME/IP 标识的映射、编号和冲突规则。
-- 两种协议的编码、发现、可靠性、订阅恢复与状态语义如何暴露。
-- JSON、模型校验、生成器、运行库、GUI、依赖与测试怎样同步扩展。
-
-后续还可能涉及 SM、EM、健康监督、Method/Field、线程资源模型和板端容量优化。以上是规划，不是首版承诺，也不是下一轮已经确认的工作清单。接口或范围有变化时，先说明设计影响，再按当前用户授权推进。
+vSomeIP 接入已实现，当前范围与验证见上文和 docs/SOMEIP.md。后续仍待单独规划：SOME/IP-TP、其他序列化布局/第三方协议栈验证、Windows 复杂本机拓扑、路由故障接管、Method/Field/E2E/安全，以及 AUTOSAR CM 标准状态机和接口演进。本轮未操作目标板，未迁移业务工程，也没有提交或推送。
 
 ## 9. 仓库与个人工作区
 
@@ -284,3 +295,5 @@ ctest --test-dir out/build/log-only --output-on-failure
 ## 12. 当前公开源码整理状态（2026-10-22）
 
 公开文档采用通用平台名称和路径；实际配置与原始证据留在忽略的 config.local.json、local/ 和 out/。本次只改文档，doctor/validate、已知内部标识扫描、忽略边界及 diff 检查通过；已有业务工程、生成包和本机配置不变。已以当前快照建立新的公开 main，原 Git 数据完整备份到仓库外；新仓库不包含旧历史、个人引用或旧远程地址，尚未推送。提交审查方法见 CONTRIBUTING；不要把旧历史重新合入公开仓库。
+
+2026-10-26 提交整理：公共变更包含 vSomeIP 绑定、配置/生成/交付、GUI、示例、测试及文档；本机配置和验证产物继续忽略，两个 build-kit 未修改。新增 [实机验证步骤](docs/SOMEIP_BOARD_VALIDATION.md) 与 examples/someip 独立 CMake 部署入口。本次未登录或运行目标板，新增绑定的板端到 Windows 联调仍待执行。

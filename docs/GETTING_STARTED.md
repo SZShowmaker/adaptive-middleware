@@ -1,5 +1,7 @@
 # 环境准备与首次交付
 
+以下首次上手流程以 Fast DDS 为例。使用独立 vSomeIP SDK 的用户按 [SOME/IP 首次生成](SOMEIP.md) 配置 `vsomeip_delivery_sdks`，无需准备 Gen/Java/DDS SDK。业务仍交付单个 src-gen。
+
 本页面向维护配置和生成交付包的工程师。应用开发者拿到完整 src-gen 后，直接阅读 [随包接入手册](app-guide/INTEGRATION.md)，无需准备生成环境。
 
 ## 1. 维护者需要准备什么

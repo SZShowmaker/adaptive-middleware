@@ -11,7 +11,7 @@ digraph Generation {
     label="①  工程师定义通信需求"; fontsize=15; color="#BFDBFE"; style="rounded,filled"; fillcolor="#EFF6FF";
     types [label="类型 JSON\n*.cmtypes.json\n字段、类型、数组 / 列表", fillcolor="#DBEAFE", color="#60A5FA"];
     project [label="逻辑工程\nproject.cm.json\nApp、服务、输出、订阅关系", fillcolor="#DBEAFE", color="#60A5FA"];
-    deploy [label="部署 JSON\ndeployment.json\n实例、来源、网络、队列 / QoS", fillcolor="#DBEAFE", color="#60A5FA"];
+    deploy [label="部署 JSON\ndeployment.json\n绑定、实例、网络、队列 / QoS", fillcolor="#DBEAFE", color="#60A5FA"];
     {rank=same; types; project; deploy;}
     types -> project -> deploy [style=invis];
   }
@@ -22,7 +22,7 @@ digraph Generation {
     label=""; fontsize=15; color="#99F6E4"; style="rounded,filled"; fillcolor="#F0FDFA";
     split [shape=plaintext, fillcolor="#F0FDFA", fontsize=15, label="③  生成两部分代码，组成同一份契约包"];
     split -> idl; split -> api;
-    idl [label="生成 IDL\nmetadata/messages.idl"];
+    idl [label="Fast DDS 路径：生成 IDL\nmetadata/messages.idl"];
     gen [label="官方 Fast DDS-Gen 4.3.0\n开发机运行 JAR，使用 JDK 17", fillcolor="#FEF3C7", color="#FBBF24"];
     wire [label="DDS 通信代码\ngenerated/wire/*\nDDS 类型、序列化、TypeSupport"];
     api [label="生成业务类型与 App 接口\ngenerated/types.hpp\ngenerated/apps.hpp + apps.cpp\n包含类型转换、路由和策略", fillcolor="#CCFBF1", color="#14B8A6"];
@@ -31,10 +31,12 @@ digraph Generation {
   }
     package [label="单目录交付  out/delivery/<工程>/src-gen/\n生成接口 + CM / 日志 / 时间源码 + 三平台 SDK\nCMake / 配置 / 手册 / 清单\n由工具维护；业务代码另放", fillcolor="#CCFBF1", color="#14B8A6", fontsize=13];
     wire -> package; api -> package;
+    someip [label="SOME/IP 路径：载荷编码\ngenerated/someip_wire.hpp\nmetadata/someip-contract.json"];
+    split -> someip -> package;
   editor -> split;
 
   code [label="手写业务逻辑\n包含 apps.hpp / 日志 / 时间 API\n统一链接 amw::app", fillcolor="#DBEAFE", color="#60A5FA"];
-  sdk [label="fastdds-build-kit 提供\n目标平台 SDK\n头文件、库、CMake 配置", fillcolor="#FEF3C7", color="#FBBF24"];
+  sdk [label="所选绑定的 build-kit 提供\n目标平台 SDK\n头文件、库、CMake 配置", fillcolor="#FEF3C7", color="#FBBF24"];
   {rank=same; code; package; sdk;}
   code -> package [style=invis];
   build [label="④  CMake + 目标平台编译器\n编译并链接业务、生成代码、CM、绑定和 SDK", fillcolor="#E0E7FF", color="#818CF8", fontsize=14];

@@ -1,0 +1,94 @@
+// Backend-specific forms share the same model validation and generation API.
+function pruneSomeip(){
+ const s=model.deployment.someip;if(!s)return;
+ for(const id of Object.keys(s.services||{})){
+  const service=model.project.service_interfaces.find(x=>x.id===id);
+  if(!service){delete s.services[id];continue}
+  for(const eid of Object.keys(s.services[id].events||{}))if(!service.events.some(e=>String(e.id)===eid))delete s.services[id].events[eid];
+ }
+ for(const id of Object.keys(s.instances||{})){
+  const instance=model.deployment.instances.find(i=>i.id===id);
+  if(!instance){delete s.instances[id];for(const h of Object.values(s.hosts||{}))if(h.routing===id)h.routing='';continue}
+  for(const port of Object.keys(s.instances[id].ports||{}))if(!(port in instance.provides))delete s.instances[id].ports[port];
+ }
+}
+async function openCommunication(instance=null){if(model.deployment.binding==='vsomeip')return openSomeip(instance);return openQos(instance)}
+$('deployment').onclick=()=>openCommunication();
+$('binding').onchange=async()=>{
+ const next=$('binding').value;if(next===model.deployment.binding)return;
+ if(!confirm('切换整个工程的通信组件？应用接口保持一致；DDS 专用 QoS 与策略会清除，公共队列配置保留。SOME/IP 配置会保留以便切换回来。可用撤销恢复。')){$('binding').value=model.deployment.binding;return}
+ try{
+  const draft=clone(model),rev=revision;draft.deployment.binding=next;
+  if(next==='vsomeip'){
+   delete draft.deployment.qos;draft.deployment.instances.forEach(i=>delete i.qos);
+   for(const p of Object.values(draft.deployment.policies))for(const k of Object.keys(p))if(!['queue_samples','queue_bytes','overflow'].includes(k))delete p[k];
+   const normalized=await api('someip-defaults',draft);if(revision!==rev)throw Error('工程已修改，请重新切换');change(()=>model=normalized);await openSomeip();
+  }else change(()=>model=draft);
+ }catch(e){render();report(e.message,true)}
+};
+let someipCataloguePromise;
+async function openSomeip(initialInstance=null){
+ try{
+  const rev=revision;
+  someipCataloguePromise??=fetch('/api/someip-catalog').then(r=>r.json()).catch(e=>{someipCataloguePromise=null;throw e});
+  const [catalog,draft]=await Promise.all([someipCataloguePromise,api('someip-defaults',model)]);
+  if(rev!==revision)throw Error('工程已修改，请重新打开配置');
+  const s=draft.deployment.someip,props=catalog.schema.properties;
+  const body=el('div'),tabs=select([['outputs','输出与外部接口'],['hosts','部署节点'],['instances','实例与服务端口'],['network','服务发现与资源'],['queues','公共队列策略']]),area=el('div'),error=el('p',undefined,'error');
+  tabs.id='someipView';tabs.setAttribute('aria-label','SOME/IP 配置范围');tabs.value=initialInstance?'instances':'outputs';error.id='someipError';error.setAttribute('role','alert');
+  body.append(el('p','所有字段已填默认值，按需修改。输出可分别选择 UDP 或 TCP；输入继承来源输出。外部应用必须与 ID、版本和消息编码一致。'),tabs,area,error);
+  const labels={multicast:'SD IPv4 组播地址',port:'SD UDP 端口',initial_delay_min:'首次发送最小延迟（ms）',initial_delay_max:'首次发送最大延迟（ms）',repetitions_base_delay:'重发基础间隔（ms）',repetitions_max:'重发次数',ttl:'服务 / 订阅 TTL（秒）',cyclic_offer_delay:'周期 Offer 间隔（ms）',request_response_delay:'SD 响应延迟（ms）',service_id:'Service ID',major:'Major 版本',minor:'Minor 版本',event_id:'Event ID',eventgroup_id:'Eventgroup ID',transport:'业务传输',cycle_ms:'重复发送周期（ms，0 仅主动发布）',address:'节点 IPv4 地址',routing:'路由宿主（空为生成器优先选择提供者）',host:'部署节点',client_id:'Client ID',external:'外部应用（仅声明契约，不生成可运行实例）',instance_id:'Instance ID',udp_port:'UDP 服务端口',tcp_port:'TCP 服务端口',network:'本机路由命名空间',log_level:'vSomeIP 日志级别',max_payload_bytes:'消息体上限（字节）',endpoint_queue_bytes:'通信发送队列上限（字节）',startup_timeout_ms:'启动超时（ms）',queue_samples:'CM 队列样本上限',queue_bytes:'CM 队列字节上限',overflow:'CM 队列溢出策略'};
+  function fields(parent,schema,value,prefix,exclude=[]){
+   for(const [key,child] of Object.entries(schema.properties)){
+    if(exclude.includes(key))continue;
+    let selected=child;
+    if(key==='host')selected={enum:Object.keys(s.hosts)};
+    if(key==='routing')selected={enum:['',...draft.deployment.instances.filter(i=>s.instances[i.id].host===prefix&&!s.instances[i.id].external).map(i=>i.id)]};
+    const row=el('label',labels[key]||key);row.append(qosControl(selected,value[key],v=>value[key]=v,prefix+'.'+key));parent.append(row);
+   }
+  }
+  function section(title){const d=el('details');d.open=true;d.append(el('summary',title));area.append(d);return d}
+  function draw(){
+   area.replaceChildren();error.textContent='';
+   if(tabs.value==='outputs'){
+    area.append(el('p','默认一条输出对应一个事件组。ID 使用十进制输入，生成的互通清单同时提供数值。UDP 最大消息体 1392 字节；大消息请选择 TCP（当前不提供 SOME/IP-TP）。','muted'));
+    for(const service of draft.project.service_interfaces){
+     const v=s.services[service.id],box=section(service.id);fields(box,props.services.additionalProperties,v,service.id,['events']);
+     for(const event of service.events){const row=el('div',undefined,'qos-field');row.append(el('strong',event.name+' → '+event.type.ref));fields(row,props.services.additionalProperties.properties.events.additionalProperties,v.events[String(event.id)],service.id+'.'+event.name);box.append(row)}
+    }
+   }else if(tabs.value==='hosts'){
+    area.append(el('p','同一设备的进程选择同一节点；跨设备建立不同节点，并填写各自真实网卡 IPv4。空路由宿主由生成器优先选择本机提供者；运行时请先启动所选宿主。配置快照中可查看实际选择。','muted'));
+    for(const [id,h]of Object.entries(s.hosts)){
+     const box=section(id);fields(box,props.hosts.additionalProperties,h,id);
+     const remove=el('button','删除节点');remove.disabled=Object.values(s.instances).some(i=>i.host===id);remove.onclick=()=>{delete s.hosts[id];draw()};box.append(remove);
+    }
+    const id=el('input'),add=el('button','新增部署节点');id.placeholder='唯一节点 ID';id.setAttribute('aria-label','新节点 ID');add.onclick=()=>{if(!/^[A-Za-z][A-Za-z0-9_]{0,23}$/.test(id.value)||s.hosts[id.value]){error.textContent='节点 ID 需唯一，使用字母开头的字母、数字和下划线（最多 24 字符）';return}s.hosts[id.value]=clone(catalog.defaults.hosts.local);draw()};area.append(id,add);
+   }else if(tabs.value==='instances'){
+    for(const i of draft.deployment.instances){
+     const v=s.instances[i.id],box=section(i.id+' · '+i.app);if(initialInstance)box.open=i.id===initialInstance;
+     fields(box,props.instances.additionalProperties,v,i.id,['ports']);
+     for(const [port,value]of Object.entries(v.ports)){const row=el('div',undefined,'qos-field');row.append(el('strong','服务输出组：'+port));fields(row,props.instances.additionalProperties.properties.ports.additionalProperties,value,i.id+'.'+port);box.append(row)}
+     const assigned=select(Object.keys(draft.deployment.policies).map(p=>[p,p]));assigned.value=i.policy;assigned.setAttribute('aria-label',i.id+' 默认队列策略');assigned.onchange=()=>i.policy=assigned.value;box.append(el('label','默认队列策略'),assigned);
+     const app=draft.project.apps.find(a=>a.id===i.app);
+     for(const direction of ['provides','requires'])for(const port of app[direction]){
+      const service=draft.project.service_interfaces.find(s=>s.id===port.interface.ref);
+      for(const event of service.events.filter(e=>direction==='provides'||port.events.includes(e.id))){const key=port.id+'.'+event.name,picker=select([['','继承实例默认'],...Object.keys(draft.deployment.policies).map(p=>[p,p])]);picker.value=i.event_policies?.[key]||'';picker.setAttribute('aria-label',i.id+'.'+key+' 队列策略');picker.onchange=()=>{i.event_policies??={};if(picker.value)i.event_policies[key]=picker.value;else delete i.event_policies[key]};box.append(el('label',(direction==='provides'?'输出 ':'输入 ')+key),picker)}
+     }
+    }
+   }else if(tabs.value==='network'){
+    fields(area,catalog.schema,s,'someip',['services','instances','hosts','sd']);const box=section('服务发现（SD）');fields(box,props.sd,s.sd,'sd');
+   }else{
+    const schema={properties:{queue_samples:{type:'integer',minimum:1,maximum:65536},queue_bytes:{type:'integer',minimum:1,maximum:1073741824},overflow:{enum:['discard_oldest','reject']}}};
+    for(const [id,p]of Object.entries(draft.deployment.policies)){for(const [k,v]of Object.entries({queue_samples:16,queue_bytes:4194304,overflow:'discard_oldest'}))p[k]??=v;fields(section(id),schema,p,id)}
+    const id=el('input'),add=el('button','新增默认队列策略');id.setAttribute('aria-label','新队列策略 ID');add.onclick=()=>{if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(id.value)||draft.deployment.policies[id.value]){error.textContent='请输入唯一策略 ID';return}draft.deployment.policies[id.value]={};draw()};area.append(id,add);
+   }
+  }
+  tabs.onchange=draw;draw();
+  modal('SOME/IP 通信配置',body,async()=>{
+   if(rev!==revision)throw Error('工程已修改，请重新打开配置');
+   try{await api('validate',draft)}catch(e){error.textContent=e.message;throw e}
+   if(JSON.stringify(draft)!==JSON.stringify(model))change(()=>model=draft);
+   report('SOME/IP 配置已应用；保存工程后重新生成 src-gen');
+  });
+ }catch(e){report(e.message,true)}
+}

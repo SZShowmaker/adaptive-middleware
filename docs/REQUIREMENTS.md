@@ -540,7 +540,7 @@ GUI 的流程原型可在前期用于评审，但产品验收以真实生成/运
 
 ## 20. 2026-09-30 实施与第二阶段补充
 
-用户已授权实现首版。独立仓库 adaptive-middleware 消费外部 build-kit SDK 和 Gen。第二阶段先接入 vsomeip 作为与 DDS 并列的 CM Network Binding，并在界面可选，再迁移原业务项目的日志能力；本次不实现二者。细节见 ROADMAP.md。
+历史首版规划：adaptive-middleware 消费外部 build-kit SDK 和 Gen，当时 vsomeip 与日志迁移列为后续阶段。2026-10-23 已获授权接入项目级 vSomeIP Event 绑定、按输出选择 UDP/TCP 和显式外部编码契约；实现与验证边界以 SOMEIP.md、VALIDATION.md 和 ROADMAP.md 为准，本段不作为当前输入模板。
 
 此文件保留完整产品目标用于追踪；首版提供静态实例绑定、App 级统一生命周期和端点匹配状态，不等同完整 AP 服务发现。可用输入以 schemas、JSON_FORMAT.md 和 examples/demo 为准；原候选示例不直接作为 CLI 工程入口。未实装/未实测项目列入 VALIDATION.md，不自动视为验收完成。
 
