@@ -5,11 +5,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 from .package import assemble, sha256, check_cancel, safe_relative
-from .model import PRIMITIVES, ModelError, canonical, digest, typename, routes
+from .model import PRIMITIVES, ModelError, canonical, digest, typename, public_typename, routes
 
 def cpp(d,wire=False):
     if isinstance(d,str):return PRIMITIVES[d][0]
-    if 'ref' in d:return ('amw_wire::' if wire else '')+typename(d)
+    if 'ref' in d:return 'amw_wire::'+typename(d) if wire else '::amw_generated::'+public_typename(d)
     if d['kind']=='string':return 'std::string'
     inner=cpp(d['element'],wire)
     return f'std::array<{inner}, {d["length"]}>' if d['kind']=='array' else f'std::vector<{inner}>'
@@ -41,9 +41,10 @@ def bytes_(d,expr):
 def write(path,text):path.parent.mkdir(parents=True,exist_ok=True);path.write_text(text,encoding='utf-8')
 # A version-maintained handbook, copied byte-for-byte for every project.
 GUIDE_FILES = (
-    'README.md', 'INTEGRATION.md', 'API.md', 'LOGGING.md', 'QOS.md', 'SOMEIP.md',
+    'README.md', 'INTEGRATION.md', 'API.md', 'BINARY.md', 'LOGGING.md', 'QOS.md', 'SOMEIP.md',
+    'RUNTIME.md', 'TROUBLESHOOTING.md',
     'examples/logging.cpp', 'examples/logging.xml',
-    'examples/CMakeLists.txt', 'examples/publisher.cpp', 'examples/subscriber.cpp',
+    'examples/CMakeLists.txt', 'examples/publisher.cpp', 'examples/subscriber.cpp', 'examples/binary.cpp',
 )
 
 def emit_guide(root):
@@ -52,23 +53,23 @@ def emit_guide(root):
         target = root / 'guide' / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / relative, target)
-    write(root / 'README.md', """# src-gen 应用接入包
+    write(root / 'README.md', """# AmwKit 应用接入包
 
-将整个 src-gen 文件夹交给每位 App 开发者。消息/App 接口、CM、日志、时间工具和三个平台所选通信组件的 SDK 均在包内。
+将整个 AmwKit 文件夹交给每位 App 开发者。App 接口、CM 和三个平台所选通信组件的 SDK 均在包内。Fast DDS 包只提供通信；vSomeIP 保留日志/时间工具。
 接入步骤见 [通用开发手册](guide/README.md) 和 [集成指南](guide/INTEGRATION.md)。
-业务包含 apps.hpp、amw/log/log.hpp、amw/time/time.hpp，通过 amw::app 或独立的 amw::log / amw::time targets 接入。
+业务包含 apps.hpp，通过 amw::app 接入。Fast DDS 二进制接口见 guide/BINARY.md；vSomeIP 另提供 amw::log / amw::time。
 接口见 generated/apps.hpp 和 generated/types.hpp，实例/路由见 metadata/。
 工具链由应用构建时选择，ARM 工具链路径可配置。无需另行安装中间件或通信组件 SDK。
 重新编辑工程：在配置工作台点击“打开工程”，选择本目录的 `<工程ID>.amw.json`。
 该文件包含本次生成使用的类型、App、连接、部署、网络及 QoS 配置，与 metadata/model.resolved.json 内容一致。
 Fast DDS 的有效策略见 metadata/qos.effective.json；SOME/IP 的配置及互通约定见 metadata/someip.effective.json 和 metadata/someip-contract.json。
 metadata/routes.json 是实例路由；这些文件用于检查，不是工程入口。
-config/logging.xml 是日志启动配置；本机 SDK、生成器路径和界面的自定义生成位置不保存在工程包中。
+vSomeIP 包中的 config/logging.xml 是日志启动配置；本机 SDK、生成器路径和界面的自定义生成位置不保存在工程包中。
 修改后可保存草稿或向包外导出工程，再重新生成；不要直接编辑包内的工程 JSON。
 不要手改本包或将业务文件/构建缓存放入包内；完整内容由 generation-manifest.json 保护。
 """)
 
-def emit_qos(model, root):
+def emit_qos(model, root, only_app=None):
     from . import qos
     code=['#pragma once', '// Private Fast DDS configuration generated from validated effective values.',
           '#include <amw/cm/fastdds_binding.hpp>', '#include <fastdds/utils/IPLocator.hpp>',
@@ -77,7 +78,8 @@ def emit_qos(model, root):
           'inline amw::cm::fastdds::QosConfig make(const std::string& instance) {', 'amw::cm::fastdds::QosConfig q;']
     effective={}
     for idx,(iid,instance) in enumerate(model['instances'].items()):
-        code.append(('if' if idx==0 else 'else if')+'(instance=='+qos.cpp_string(iid)+'){')
+        if only_app and instance['app']!=only_app:continue
+        code.append(('if' if not effective else 'else if')+'(instance=='+qos.cpp_string(iid)+'){')
         groups=qos.instance_values(model['bundle']['deployment'],instance)
         effective[iid]={'groups':groups,'endpoints':{}}
         for scope,values in groups.items():code.extend(qos.emit_values(scope,values,'q.'+scope))
@@ -88,19 +90,28 @@ def emit_qos(model, root):
             effective[iid]['endpoints'][key]={'scope':scope,'policy':route['policy_name'],'topic':route['topic_qos'],'effective':route['qos']}
         code.append('}')
     code.extend(['else throw std::invalid_argument("unknown QoS instance");','return q;','}','}'])
-    write(root/'generated/qos.hpp','\n'.join(code)+'\n')
+    path=root/('generated/endpoints/'+only_app+'_qos.hpp' if only_app else 'generated/qos.hpp')
+    text='\n'.join(code)+'\n'
+    if only_app:text=text.replace('namespace amw_generated_qos {','namespace amw_generated_qos_'+only_app+' {')
+    write(path,text)
+    if only_app:return
     write(root/'metadata/qos.effective.json',json.dumps({'version':qos.VERSION,'instances':effective,'warnings':model.get('warnings',[])},ensure_ascii=False,indent=2)+'\n')
 
 def emit(model,root):
+    from .fastdds import binary
+    if binary(model['bundle']['deployment']):
+        from .binary_generate import emit as emit_binary
+        return emit_binary(model,root)
     is_someip=model["bundle"]["deployment"]["binding"]=="vsomeip"
     types=model['types'];dto=['#pragma once','#include <algorithm>','#include <array>','#include <cmath>','#include <cstdint>','#include <string>','#include <type_traits>','#include <vector>','namespace amw_generated {'];wire=['module amw_wire {'];glue=['#include "apps.hpp"','#include "messagesPubSubTypes.hpp"','#include <amw/cm/fastdds_binding.hpp>','#include <stdexcept>','namespace amw_generated {']
     for key in model['order']:
-        t=types[key];n=typename({'ref':key[0],'version':key[1]})
+        t=types[key];ref={'ref':key[0],'version':key[1]};n=typename(ref);public=public_typename(ref)
         if t['kind']=='enum':
             dto.append('enum class '+n+' : int32_t {'+', '.join(t['enumerators'])+'};')
+            dto.append(f'using {public} = {n}; // Selected contract version: {key[1]}')
             wire.append('enum '+n+' {'+', '.join(n+'_'+x for x in t['enumerators'])+'};')
-            dto.append(f'inline bool valid({n} v){{return static_cast<int32_t>(v)>=0 && static_cast<int32_t>(v)<{len(t["enumerators"])};}}')
-            dto.append(f'inline size_t bytes({n}){{return sizeof({n});}}')
+            dto.append(f'inline bool valid({public} v){{return static_cast<int32_t>(v)>=0 && static_cast<int32_t>(v)<{len(t["enumerators"])};}}')
+            dto.append(f'inline size_t bytes({public}){{return sizeof({public});}}')
             glue.extend([f'amw_wire::{n} to_wire({n} x){{return static_cast<amw_wire::{n}>(x);}}',f'{n} from_wire(amw_wire::{n} x){{return static_cast<{n}>(x);}}'])
         else:
             dto.append('struct '+n+' {');wire.append('@final struct '+n+' {')
@@ -110,8 +121,9 @@ def emit(model,root):
                 while isinstance(d,dict) and d.get('kind')=='array':suffix+='['+str(d['length'])+']';d=d['element']
                 wire.append(f'  @id({f["id"]}) {idl(d)} {f["name"]}{suffix};')
             dto.append('};');wire.append('};')
-            dto.append(f'inline bool valid(const {n}& v){{return '+ ' && '.join('('+valid(f['type'],'v.'+f['name'])+')' for f in t['fields'])+';}')
-            dto.append(f'inline size_t bytes(const {n}& v){{return '+ '+'.join(bytes_(f['type'],'v.'+f['name']) for f in t['fields'])+';}')
+            dto.append(f'using {public} = {n}; // Selected contract version: {key[1]}')
+            dto.append(f'inline bool valid(const {public}& v){{return '+ ' && '.join('('+valid(f['type'],'v.'+f['name'])+')' for f in t['fields'])+';}')
+            dto.append(f'inline size_t bytes(const {public}& v){{return '+ '+'.join(bytes_(f['type'],'v.'+f['name']) for f in t['fields'])+';}')
             glue.append(f'amw_wire::{n} to_wire(const {n}& x){{amw_wire::{n} out;')
             for f in t['fields']:glue.append(f'out.{f["name"]}({conversion(f["type"],"x."+f["name"])});')
             glue.append('return out;}')
@@ -162,7 +174,7 @@ def emit(model,root):
             for port in app[direction]:
                 for e in model['services'][port['interface']['ref']]['events']:
                     if direction=='requires' and e['id'] not in port['events']:continue
-                    field=port['id']+'_'+e['name'];n=typename(e['type'])
+                    field=port['id']+'_'+e['name'];n='::amw_generated::'+public_typename(e['type'])
                     if direction=='provides':header.append(f'amw::cm::Publisher<{n}> {field};')
                     else:
                         header.append(f'void on_{field}(std::function<void(std::shared_ptr<const {n}>,amw::cm::SampleInfo)> callback){{ if(!callback) throw std::invalid_argument("empty callback"); runtime.add_subscription({field}_event_,[callback](amw::cm::Sample s,amw::cm::SampleInfo i){{callback(std::static_pointer_cast<const {n}>(s),i);}});}}')
@@ -205,8 +217,10 @@ def generate(model, output, config, cancel=None):
 
 def _generate_locked(model,output,config,cancel):
     is_someip=model['bundle']['deployment']['binding']=='vsomeip'
+    from .fastdds import binary
+    is_binary=binary(model['bundle']['deployment'])
     jar=Path(config.get('generator_jar','')).expanduser().resolve();java=config.get('java','java')
-    if not is_someip:
+    if not is_someip and not is_binary:
         version=subprocess.run([java,'-jar',str(jar),'-version'],capture_output=True,text=True,check=True).stdout
         if '4.3.0' not in version:raise ModelError('expected Fast DDS-Gen 4.3.0: '+version)
     root=Path(tempfile.mkdtemp(prefix='.amw-generate-',dir=output.parent))
@@ -214,11 +228,12 @@ def _generate_locked(model,output,config,cancel):
     try:
         platforms=assemble(root,config,cancel,binding=model["bundle"]["deployment"]["binding"])
         emit(model,root)
-        if not is_someip:
+        if not is_someip and not is_binary:
             (root/'generated/wire').mkdir()
             # Fast DDS-Gen otherwise shares /tmp/messages.idl.cc across concurrent projects.
             preprocessed=root/'.gen-tmp';preprocessed.mkdir()
             command=[java,'-jar',str(jar),'-t',str(preprocessed),'-replace','-flat-output-dir','-d',str(root/'generated/wire'),str(root/'metadata/messages.idl')]
+            if config.get('preprocessor'):command[3:3]=['-ppPath',config['preprocessor']]
             with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as process:
                 try:
                     while True:
@@ -245,7 +260,10 @@ def _generate_locked(model,output,config,cancel):
                 if identity not in inode_hashes:inode_hashes[identity]=sha256(p)
                 files[p.relative_to(root).as_posix()]=inode_hashes[identity]
         template_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        manifest={'tool_version':'0.2.0','layout_version':2,'platforms':platforms,'template_sha256':template_hash,'format_version':1,'model_sha256':digest(model['bundle']),'generator_version':'4.3.0','generator_sha256':None if is_someip else hashlib.sha256(jar.read_bytes()).hexdigest(),'fastdds':'3.6.2.0','fastcdr':'2.3.6','files':files}
+        manifest={'tool_version':'0.2.0','layout_version':2,'platforms':platforms,'template_sha256':template_hash,'format_version':1,'model_sha256':digest(model['bundle']),'generator_version':'4.3.0','generator_sha256':None if is_someip or is_binary else hashlib.sha256(jar.read_bytes()).hexdigest(),'fastdds':'3.6.2.0','fastcdr':'2.3.6','files':files}
+        if is_binary:
+            manifest.pop('generator_version');manifest.pop('generator_sha256')
+            manifest['payload_mode']='binary';manifest['binary_wire_version']=1
         manifest['binding']=model['bundle']['deployment']['binding']
         if is_someip:
             for key in ('generator_version','generator_sha256','fastdds','fastcdr'):manifest.pop(key)

@@ -1,0 +1,22 @@
+{
+  "format_version": 1,
+  "types": [
+    {
+      "id": "example.Payload",
+      "version": "1.0.0",
+      "kind": "struct",
+      "description": "Business layout is maintained by the application, not encoded by CM.",
+      "fields": [
+        {
+          "id": 1,
+          "name": "data",
+          "type": {
+            "kind": "sequence",
+            "element": "uint8",
+            "max_length": 1048576
+          }
+        }
+      ]
+    }
+  ]
+}

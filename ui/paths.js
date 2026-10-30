@@ -25,7 +25,7 @@ async function refreshGenerationPaths(){
 function editGenerationLocation(){
  const box=el('div'),label=el('label','生成根目录（留空使用默认位置）'),input=el('input');
  input.id='deliveryRoot';input.value=deliveryRoot;input.placeholder=defaultDeliveryRoot;label.htmlFor=input.id;
- const hint=el('p','填写运行本地 GUI 服务的电脑上的绝对路径。工具会在根目录下创建 <工程ID>/src-gen；工程改名后，旧目录保留。','muted');
+ const hint=el('p','填写运行本地 GUI 服务的电脑上的绝对路径。工具会在根目录下创建 <工程ID>/AmwKit；工程改名后，旧目录保留。','muted');
  const preview=el('p',undefined,'path-preview');preview.id='pathPreview';
  const local=el('p','设置仅保存在当前浏览器的本机偏好中，不随工程包导出。草稿始终按工程 ID 保存到仓库 out/editor 下。','muted');
  const reset=el('button','恢复默认位置');reset.type='button';

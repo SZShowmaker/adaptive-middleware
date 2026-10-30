@@ -48,9 +48,10 @@ function qosControl(schema,value,onChange,label){
  else{control=el('input');control.type=schema.type==='integer'?'number':'text';control.value=value;if(schema.minimum!==undefined)control.min=schema.minimum;if(schema.maximum!==undefined)control.max=schema.maximum;if(schema.maxLength)control.maxLength=schema.maxLength;if(control.type==='number')control.step='1';control.oninput=()=>onChange(control.type==='number'?(control.value===''?null:Number(control.value)):control.value);}
  control.setAttribute('aria-label',label);node.append(control);return node;
 }
-function qosEffective(catalog,scope,policy,overrides){
+function qosEffective(catalog,scope,policy,overrides,deployment=model.deployment){
  const values=Object.fromEntries(catalog.fields.filter(f=>f.scopes.includes(scope)).map(f=>[f.key,clone(f.default)]));
  if(policy){const p={...catalog.legacy_defaults,...policy};Object.assign(values,{'reliability.kind':p.reliability,'durability.kind':p.durability,'history.depth':p.history_depth,'reliability.max_blocking_time':{seconds:Math.floor(p.max_blocking_ms/1000),nanoseconds:(p.max_blocking_ms%1000)*1000000},'resource_limits.max_samples':p.history_depth,'resource_limits.max_instances':1,'resource_limits.max_samples_per_instance':p.history_depth,'resource_limits.allocated_samples':p.history_depth});for(const [k,v]of Object.entries(policy.dds?.topic||{}))if(k in values)values[k]=clone(v);Object.assign(values,policy.dds?.[scope]||{});}
+ if(deployment.binding==='fastdds'&&(deployment.fastdds?.payload_mode??'binary')==='binary'&&['writer','reader'].includes(scope)&&!Object.hasOwn(policy?.dds?.[scope]||{},'endpoint.history_memory_policy'))values['endpoint.history_memory_policy']='dynamic_reusable';
  return Object.assign(values,overrides||{});
 }
 async function openQos(initialInstance=null,initialEndpoint=null){
@@ -63,7 +64,7 @@ async function openQos(initialInstance=null,initialEndpoint=null){
   const scope=select(Object.entries(qosScopeNames));scope.id='qosScope';scope.setAttribute('aria-label','DDS 实体');scope.value='writer';
   const search=el('input');search.placeholder='搜索参数名称 / DDS 名称';search.setAttribute('aria-label','搜索 QoS 参数');
   let selectedInstance=initialInstance||draft.instances[0]?.id,selectedEndpoint=initialEndpoint||'',filter='';
-  toolbar.append(view);body.append(el('p','所有参数均有默认值。按需修改，或恢复继承值；应用后保存工程，再校验并生成 src-gen。'),toolbar,area,error);
+  toolbar.append(view);body.append(el('p','所有参数均有默认值。按需修改，或恢复继承值；应用后保存工程，再校验并生成 AmwKit。'),toolbar,area,error);
   function scopedEditor(parent,sc,store,inherited){
    const fields=catalog.fields.filter(f=>f.scopes.includes(sc)),groups=new Map();
    const controls=[];
@@ -104,13 +105,16 @@ async function openQos(initialInstance=null,initialEndpoint=null){
    area.append(el('label','选择策略模板'),name,actions,queue,el('label','配置作用范围'),scope,search);
    policy.dds??={};policy.dds[scope.value]??={};
    const without=clone(policy);delete without.dds[scope.value];
-   scopedEditor(area,scope.value,policy.dds[scope.value],qosEffective(catalog,scope.value,without));
+   scopedEditor(area,scope.value,policy.dds[scope.value],qosEffective(catalog,scope.value,without,undefined,draft));
   }
   function groupEditor(parent,store,inheritedStore){
    scope.replaceChildren(...['participant','publisher','subscriber'].map(s=>new Option(qosScopeNames[s],s)));scope.value=scope.dataset.lastGroup||'participant';scope.onchange=()=>{scope.dataset.lastGroup=scope.value;draw()};parent.append(el('label','配置作用范围'),scope,search);
-   const sc=scope.value;store[sc]??={};scopedEditor(parent,sc,store[sc],qosEffective(catalog,sc,null,inheritedStore?.[sc]));
+   const sc=scope.value;store[sc]??={};scopedEditor(parent,sc,store[sc],qosEffective(catalog,sc,null,inheritedStore?.[sc],draft));
   }
   function drawGlobal(){
+   const payload=el('details');payload.open=true;payload.append(el('summary','Fast DDS 载荷与单条消息上限'));
+   const defaults={payload_mode:'binary',max_payload_bytes:1048576};
+   payload.append(el('p','binary：只传字节，由应用管理结构、布局和版本；typed：保留旧的 DTO/逐字段编码。切换后全部应用必须重新生成、适配和编译。binary 支持普通 SHM，Data-sharing 必须关闭；可靠端点的 CM 队列必须选择 reject。','muted'),qosControl({type:'object',properties:{payload_mode:{enum:['binary','typed']},max_payload_bytes:{type:'integer',minimum:1,maximum:16777216}}},{...defaults,...draft.fastdds},v=>draft.fastdds=v,'fastdds'));area.append(payload);
    const network=el('details');network.append(el('summary','网络与发现地址'));network.open=true;
    const schema={type:'object',properties:{domain:{type:'integer',minimum:0,maximum:232},shared_memory:{type:'boolean'},interface_address:{type:'string'},peers:{type:'array',items:{type:'string'},maxItems:256}}};
    network.append(el('p','domain：DDS 域；shared_memory：启用普通共享内存传输；interface_address：本机 IPv4，空值不限制网卡；peers：初始发现对端 IPv4。','muted'),qosControl(schema,draft.transport,v=>draft.transport=v,'transport'));area.append(network);
@@ -130,7 +134,7 @@ async function openQos(initialInstance=null,initialEndpoint=null){
     const override=select([['','继承实例默认策略：'+instance.policy],...Object.keys(draft.policies).map(p=>[p,p])]);override.setAttribute('aria-label','端点策略覆盖');override.value=instance.event_policies?.[selectedEndpoint]||'';
     override.onchange=()=>{instance.event_policies??={};if(override.value)instance.event_policies[selectedEndpoint]=override.value;else delete instance.event_policies[selectedEndpoint];draw()};area.append(override);
     const p=instance.event_policies?.[selectedEndpoint]||instance.policy,edit=el('button','编辑所用策略：'+p);edit.onclick=()=>{name.value=p;view.value='policies';scope.dataset.lastEndpoint=endpoints.find(e=>e.key===selectedEndpoint)?.direction==='provides'?'writer':'reader';draw()};area.append(edit,el('p','策略模板可被多个实例复用。仅修改此端点时，先复制策略，再在这里选择。','muted'));
-    const sc=endpoints.find(e=>e.key===selectedEndpoint)?.direction==='provides'?'writer':'reader';area.append(el('pre',JSON.stringify(qosEffective(catalog,sc,draft.policies[p]),null,2)));return;
+    const sc=endpoints.find(e=>e.key===selectedEndpoint)?.direction==='provides'?'writer':'reader';area.append(el('pre',JSON.stringify(qosEffective(catalog,sc,draft.policies[p],undefined,draft),null,2)));return;
    }
    instance.qos??={};groupEditor(area,instance.qos,draft.qos||{});
   }

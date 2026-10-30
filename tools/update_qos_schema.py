@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 from amw_tool.someip import SCHEMA as SOMEIP_SCHEMA
+from amw_tool.fastdds import SCHEMA as FASTDDS_SCHEMA
 from amw_tool.qos import scoped_schema, GROUP_SCOPES, ENDPOINT_SCOPES
 
 def main():
@@ -16,6 +17,7 @@ def main():
         definitions=schema['definitions']
         definitions['deployment']['properties']['binding']={'enum':['fastdds','vsomeip']}
         definitions['deployment']['properties']['someip']=SOMEIP_SCHEMA
+        definitions['deployment']['properties']['fastdds']=FASTDDS_SCHEMA
         definitions['policy']['required']=[]
         definitions['policy']['properties']['dds']=scoped_schema(ENDPOINT_SCOPES)
         definitions['instance']['properties']['qos']=scoped_schema(GROUP_SCOPES)

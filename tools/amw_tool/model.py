@@ -11,6 +11,7 @@ class ModelError(ValueError): pass
 IDENT = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 QUAL = re.compile(r'^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*$')
 VERSION = re.compile(r'^\d+\.\d+\.\d+$')
+GENERATED_GLOBALS = {'registry','binding','valid','bytes','to_wire','from_wire','encode','decode','sw','amw','amw_wire','amw_generated','domain_id','max_payload_bytes'}
 RESERVED = set('class struct enum namespace template typename public private protected default delete new operator union long short int float double char bool switch case return void const volatile static auto sizeof module sequence string interface event'.split())
 RESERVED.update('alignas alignof and and_eq asm bitand bitor break catch char16_t char32_t compl concept const_cast constexpr continue decltype do dynamic_cast else explicit export extern false for friend goto if inline mutable noexcept not not_eq nullptr or or_eq register reinterpret_cast requires signed static_assert static_cast thread_local this throw true try typedef typeid unsigned using virtual wchar_t while xor xor_eq std'.split())
 PRIMITIVES = {'bool':('bool','boolean'), 'uint8':('uint8_t','octet'),'int8':('int8_t','int8'),'int16':('int16_t','short'),'uint16':('uint16_t','unsigned short'),'int32':('int32_t','long'),'uint32':('uint32_t','unsigned long'),'int64':('int64_t','long long'),'uint64':('uint64_t','unsigned long long'),'float32':('float','float'),'float64':('double','double')}
@@ -45,7 +46,8 @@ def loads(text):
 def read(path): return loads(Path(path).read_text(encoding='utf-8'))
 def canonical(x): return json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':'))
 def digest(x):return hashlib.sha256(canonical(x).encode()).hexdigest()
-def typename(ref):return ref['ref'].replace('.','_')+'_v'+ref['version'].replace('.','_')
+def public_typename(ref):return ref['ref'].replace('.','_')
+def typename(ref):return public_typename(ref)+'_v'+ref['version'].replace('.','_')
 def typekey(ref):
     object_(ref,['ref','version'],path='type reference')
     return (ref['ref'],ref['version'])
@@ -57,17 +59,22 @@ def validate_types(library):
     errors=sorted(jsonschema.Draft7Validator(schema).iter_errors(library),key=lambda e:str(list(e.path)))
     if errors:
         e=errors[0];fail('types.'+'.'.join(str(x) for x in e.path),e.message)
-    types={}
+    types={};versions={}
     for i,t in enumerate(library['types']):
         p=f'types[{i}]';kind=t.get('kind');object_(t,['id','version','kind', 'fields' if kind=='struct' else 'enumerators'],['description'],p)
         if kind not in ('struct','enum'):fail(p,'supported kinds: struct, enum')
         if not isinstance(t['id'],str) or not QUAL.fullmatch(t['id']):fail(p,'invalid qualified ID')
         for component in t['id'].split('.'):name(component,p)
         if not isinstance(t['version'],str) or not VERSION.fullmatch(t['version']):fail(p,'invalid version')
+        if public_typename({'ref':t['id']}).lower() in GENERATED_GLOBALS:fail(p,'public C++ name collision with generated API')
         key=(t['id'],t['version'])
         if key in types:fail(p,'duplicate type/version')
+        if t['id'] in versions:
+            fail(p,f"multiple versions of type {t['id']}: {versions[t['id']]} and {t['version']}; keep one version per type ID in a project")
+        versions[t['id']]=t['version']
         types[key]=t
-    wire_names=[typename({'ref':k[0],'version':k[1]}).lower() for k in types]
+    # Aliases share the C++ namespace with the retained versioned definitions.
+    wire_names=[n({'ref':k[0],'version':k[1]}).lower() for k in types for n in (typename,public_typename)]
     if len(set(wire_names))!=len(wire_names):fail('types','IDL/C++ name collision')
     dependencies={k:set() for k in types}
     def descriptor(d,path,owner):
@@ -116,7 +123,7 @@ def validate(bundle):
     # An editor bundle contains three separately persisted source models.
     object_(bundle,['types','project','deployment'])
     library,project,dep=(bundle[k] for k in ('types','project','deployment'))
-    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip'])
+    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip','fastdds'])
     for obj in (library,project,dep):
         if type(obj['format_version']) is not int or obj['format_version']!=1:fail('format_version','only version 1 supported')
     name(project['project_id'],'project_id')
@@ -138,7 +145,9 @@ def validate(bundle):
             if typekey(e['type']) not in types:fail(sid,'unknown event type')
             if types[typekey(e['type'])]['kind']!='struct':fail(sid,'event payload must be a struct')
     apps=unique(project['apps'],'id','apps')
-    generated_globals={typename({'ref':k[0],'version':k[1]}).lower() for k in types}|{'registry','binding','valid','bytes','to_wire','from_wire','amw','amw_wire','amw_generated','domain_id'}
+    generated_globals={n({'ref':k[0],'version':k[1]}).lower() for k in types for n in (typename,public_typename)}|GENERATED_GLOBALS
+    from .fastdds import binary
+    if binary(dep):generated_globals.add('max_payload_bytes')
     for aid,a in apps.items():
         name(aid,'app');object_(a,['id','provides','requires'],path=aid)
         if aid.lower() in generated_globals:fail(aid,'generated C++ name collision')
@@ -228,6 +237,11 @@ def validate(bundle):
         for e in routes(result,iid):
             effective=e['qos'];scope='writer' if e['direction']=='provides' else 'reader'
             where=iid+'.'+e['key']
+            if binary(dep):
+                if effective['data_sharing.kind']!='off':fail(where,'binary mode supports SHM Transport, not Data-sharing; select off')
+                if effective['representation.kinds']!=['xcdr1'] or e['topic_qos']['representation.kinds']!=['xcdr1']:fail(where,'binary mode requires xcdr1 representation')
+                if scope=='reader' and effective.get('type_consistency.force_type_validation'):fail(where,'binary mode has no business TypeObjects; force_type_validation must be false')
+                if effective['reliability.kind']=='reliable' and e['policy']['overflow']!='reject':fail(where,'binary reliable endpoints require overflow=reject; DDS reliability does not protect the CM queue')
             if e['topic'] in topics and topics[e['topic']]!=e['topic_qos']:fail(where,'same local Topic has conflicting Topic QoS')
             topics[e['topic']]=e['topic_qos']
             if scope=='writer' and effective['publish_mode.flow_controller'] not in controller_names:fail(where,'unknown flow controller')
@@ -268,6 +282,10 @@ def routes(model,iid):
                                'qos':qos.effective('writer' if direction=='provides' else 'reader',policy=policy),
                                'topic_qos':qos.effective('topic',policy=policy),
                                'service_instance':service_instance,'topic':'amw/v1/'+service['id']+'/'+service['version']+'/'+service_instance+'/'+str(event['id'])})
+                from .fastdds import binary
+                scope='writer' if direction=='provides' else 'reader'
+                if binary(dep) and 'endpoint.history_memory_policy' not in policy.get('dds',{}).get(scope,{}):
+                    result[-1]['qos']['endpoint.history_memory_policy']='dynamic_reusable'
                 if dep['binding']=='vsomeip':
                     from .someip import route_config
                     result[-1]['someip']=route_config(model,iid,port,event,direction)

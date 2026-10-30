@@ -40,9 +40,24 @@ class ProjectPathTests(unittest.TestCase):
         model = copy.deepcopy(model);model['bundle']['project']['project_id'] = 'different_project'
         with tempfile.TemporaryDirectory() as tmp, patch.object(cli, 'ROOT', Path(tmp)), patch.object(cli, 'configuration', return_value={}), patch.object(cli, 'load_project', return_value=model), patch.object(cli, 'generate', return_value={'model_sha256':'test'}) as generate:
             self.assertEqual(cli.main(['generate']), 0)
-            self.assertEqual(generate.call_args.args[1], str(Path(tmp)/'out/delivery/different_project/src-gen'))
+            self.assertEqual(generate.call_args.args[1], str(Path(tmp)/'out/delivery/different_project/AmwKit'))
+            # An explicit legacy name is still a valid user-selected destination.
             self.assertEqual(cli.main(['generate', '--output', str(Path(tmp)/'custom/src-gen')]), 0)
             self.assertEqual(generate.call_args.args[1], str(Path(tmp)/'custom/src-gen'))
+
+    def test_new_default_preserves_existing_legacy_delivery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for base in (root/'out/delivery', root/'custom delivery'):
+                legacy = base/'example/src-gen'
+                legacy.mkdir(parents=True)
+                marker = legacy/'user-file.txt'
+                marker.write_text('existing delivery')
+                override = '' if base == root/'out/delivery' else str(base)
+                paths = project_paths(root, 'example', override)
+                self.assertEqual(Path(paths['output']), base/'example/AmwKit')
+                self.assertFalse(Path(paths['output']).exists())
+                self.assertEqual(marker.read_text(), 'existing delivery')
 
 
 if __name__ == '__main__':unittest.main()

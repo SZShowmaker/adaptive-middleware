@@ -14,7 +14,7 @@ int main(int argc, char** argv) {
         std::atomic<unsigned> frames{0}, health{0};
         amw_generated::consumer app(argc > 1 ? argv[1] : "monitor");
         app.on_perception_frame([&](
-                std::shared_ptr<const amw_generated::demo_Frame_v1_0_0> sample,
+                std::shared_ptr<const amw_generated::demo_Frame> sample,
                 amw::cm::SampleInfo info) {
             // Read sample->fields here; retain the shared_ptr for deferred work.
             // info.receive_steady_ns is a local reception time, not capture time.

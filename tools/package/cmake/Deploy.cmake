@@ -29,13 +29,17 @@ function(amw_deploy target)
     endif()
   endforeach()
   # Runtime configuration is user-owned; never overwrite an edited deployed XML.
+  if(EXISTS "${_root}/config/logging.xml")
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} "-DAMW_CONFIG_SOURCE=${_root}/config/logging.xml"
       "-DAMW_CONFIG_DEST=$<TARGET_FILE_DIR:${target}>/config/logging.xml"
       -P "${_root}/cmake/CopyConfig.cmake" VERBATIM)
+  endif()
   install(TARGETS ${target} RUNTIME DESTINATION bin)
   if(_runtime)
     install(FILES ${_runtime} DESTINATION bin)
   endif()
+  if(EXISTS "${_root}/config/logging.xml")
   install(CODE "set(AMW_CONFIG_SOURCE \"${_root}/config/logging.xml\")\nset(AMW_CONFIG_DEST \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/config/logging.xml\")\ninclude(\"${_root}/cmake/CopyConfig.cmake\")")
+  endif()
 endfunction()

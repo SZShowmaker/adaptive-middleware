@@ -34,7 +34,7 @@ int main() {
         // Publish before ANY reader exists. Transient-local + depth 3 must retain
         // the final three samples, not all eight and not zero.
         for(int n=0;n<8;++n) {
-            amw_generated::demo_Frame_v1_0_0 frame;frame.frame_id=n;
+            amw_generated::demo_Frame frame;frame.frame_id=n;
             require(bool(writer.perception_frame.try_publish(frame)),"publish failed");
             std::this_thread::sleep_for(30ms);
         }

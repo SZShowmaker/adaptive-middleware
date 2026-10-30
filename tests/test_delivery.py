@@ -19,8 +19,8 @@ class DeliveryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='amw delivery ')
-        cls.output = Path(cls.temp.name) / 'src-gen'
-        cls.config = configuration(ROOT / 'config.local.json')
+        cls.output = Path(cls.temp.name) / 'AmwKit'
+        cls.config = configuration()
         cls.model = load_project(ROOT / 'examples/demo/project.cm.json')
         cls.manifest = generate(cls.model, cls.output, cls.config)
 
@@ -30,10 +30,12 @@ class DeliveryTests(unittest.TestCase):
 
     def test_complete_portable_payload(self):
         for file in ('CMakeLists.txt', 'cmake/Deploy.cmake', 'toolchains/aarch64-linux.cmake',
-                     'runtime/include/amw/log/log.hpp', 'runtime/src/log.cpp', 'runtime/src/time.cpp',
-                     'runtime/src/cm.cpp', 'runtime/third_party/tinyxml2/LICENSE.txt',
-                     'config/logging.xml', 'generated/apps.hpp', 'metadata/routes.json', 'demo.amw.json'):
+                     'runtime/include/amw/cm/bytes.hpp', 'runtime/src/fastdds_binary.cpp',
+                     'runtime/src/cm.cpp',
+                     'generated/apps.hpp', 'metadata/routes.json', 'demo.amw.json'):
             self.assertIn(file, self.manifest['files'])
+        for file in ('runtime/src/log.cpp','runtime/src/time.cpp','config/logging.xml'):
+            self.assertNotIn(file,self.manifest['files'])
         self.assertEqual(set(self.manifest['platforms']), {'linux-x64', 'linux-arm64', 'windows-x64'})
         self.assertFalse(any(p.is_symlink() for p in self.output.rglob('*')))
         for platform in self.manifest['platforms']:
@@ -51,7 +53,7 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, 'cancelled'):
             generate(self.model, self.output, self.config, cancelled)
         self.assertEqual(before, (self.output / 'generation-manifest.json').read_bytes())
-        self.assertFalse(self.output.with_name('src-gen.lock').exists())
+        self.assertFalse(self.output.with_name('AmwKit.lock').exists())
         self.assertFalse(list(self.output.parent.glob('.amw-generate-*')))
 
     def test_wrong_architecture_is_rejected(self):
@@ -62,20 +64,20 @@ class DeliveryTests(unittest.TestCase):
 
     def test_nested_output_is_rejected_without_modifying_package(self):
         with self.assertRaisesRegex(ModelError, 'nested inside'):
-            generate(self.model, self.output / 'new-directory/src-gen', self.config)
+            generate(self.model, self.output / 'new-directory/AmwKit', self.config)
         self.assertFalse((self.output / 'new-directory').exists())
 
     def test_runtime_is_covered_by_overwrite_protection(self):
-        path = self.output / 'runtime/src/log.cpp'
+        path = self.output / 'runtime/src/cm.cpp'
         before = path.read_bytes()
         try:
             path.write_bytes(before + b'\n// local edit\n')
-            with self.assertRaisesRegex(ModelError, 'was edited: runtime/src/log.cpp'):
+            with self.assertRaisesRegex(ModelError, 'was edited: runtime/src/cm.cpp'):
                 generate(self.model, self.output, self.config)
             self.assertTrue(path.read_bytes().endswith(b'// local edit\n'))
         finally:
             path.write_bytes(before)
-        self.assertEqual(sha256(path), self.manifest['files']['runtime/src/log.cpp'])
+        self.assertEqual(sha256(path), self.manifest['files']['runtime/src/cm.cpp'])
 
     def test_project_bundle_is_covered_by_overwrite_protection(self):
         path = self.output / 'demo.amw.json'

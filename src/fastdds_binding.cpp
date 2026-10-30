@@ -23,8 +23,10 @@ class NativeWriter : public Writer {
     TypeRegistration type;
     ~NativeWriter() override;
     Result write(const void *data) override {
-        auto wire = type.encode(data);
-        auto result = value->write(wire.get());
+        // Binary samples already have the fixed wire container; write is synchronous
+        // with respect to serialization and the CM worker retains sample ownership.
+        auto wire = type.encode ? type.encode(data) : std::shared_ptr<void>{};
+        auto result = value->write(type.encode ? wire.get() : const_cast<void*>(data));
         return result == dds::RETCODE_OK
                    ? Result{}
                    : Result{Code::transport_error,

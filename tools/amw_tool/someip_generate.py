@@ -1,6 +1,6 @@
 """Generate a fixed interoperable SOME/IP payload profile, never native struct memory."""
 import json
-from .model import typename,PRIMITIVES,routes
+from .model import public_typename,PRIMITIVES,routes
 from .someip import configuration,max_size
 
 def codec(d,expr,encode,stream='s',depth=0):
@@ -22,7 +22,7 @@ def glue(model,root):
     types=model['types'];code=['#include "apps.hpp"','#include "someip_wire.hpp"','#include <amw/cm/vsomeip_binding.hpp>','#include <utility>','#include <stdexcept>','namespace amw_generated {']
     header=['#pragma once','#include "types.hpp"','#include <amw/cm/someip_codec.hpp>','namespace amw_generated {','namespace sw=amw::cm::someip::wire;']
     for k in model['order']:
-        n=typename({'ref':k[0],'version':k[1]});t=types[k]
+        n=public_typename({'ref':k[0],'version':k[1]});t=types[k]
         if t['kind']=='enum':
             header += [f'inline void encode(sw::Encoder& s,{n} v){{s.scalar<int32_t>(static_cast<int32_t>(v));}}',f'inline void decode(sw::Decoder& s,{n}& v){{v=static_cast<{n}>(s.scalar<int32_t>());if(!valid(v))throw std::invalid_argument("invalid enum");}}']
         else:
@@ -35,7 +35,7 @@ def glue(model,root):
     code.append('amw::cm::someip::TypeRegistry registry(){amw::cm::someip::TypeRegistry r;')
     for k in model['order']:
         if types[k]['kind']!='struct':continue
-        n=typename({'ref':k[0],'version':k[1]});tid=k[0]+'@'+k[1]
+        n=public_typename({'ref':k[0],'version':k[1]});tid=k[0]+'@'+k[1]
         code.append(f'r[{json.dumps(tid)}]={{[](const void* p,size_t limit){{const auto& v=*static_cast<const {n}*>(p);if(!valid(v))throw std::invalid_argument("invalid sample");sw::Encoder s(limit);encode(s,v);return s.data;}},[](const uint8_t* data,size_t size)->amw::cm::Sample{{sw::Decoder s(data,size);auto v=std::make_shared<{n}>();decode(s,*v);s.finish();if(!valid(*v))throw std::invalid_argument("invalid sample");return v;}}}};')
     code.append('return r;}')
     code.append('amw::cm::BindingFactory binding(const std::string& instance,amw::cm::NetworkOptions network){return [instance,network]{amw::cm::someip::Config c;')

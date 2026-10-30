@@ -217,7 +217,8 @@
           "items": {
             "$ref": "#/definitions/type"
           },
-          "minItems": 1
+          "minItems": 1,
+          "description": "Each type ID has exactly one version in a project. Enforced by semantic validation, including imported libraries."
         }
       },
       "required": [
@@ -3350,6 +3351,23 @@
             }
           },
           "additionalProperties": false
+        },
+        "fastdds": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "payload_mode": {
+              "enum": [
+                "binary",
+                "typed"
+              ]
+            },
+            "max_payload_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            }
+          }
         }
       },
       "required": [

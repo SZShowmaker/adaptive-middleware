@@ -1,8 +1,10 @@
 # 在界面中配置 QoS 和默认策略
 
+Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_validation 必须 false；普通 SHM Transport 保留。历史内存默认 dynamic_reusable，显式配置仍可覆盖；Reliable 端点必须配 CM overflow=reject。载荷上限默认 1MiB、最大 16MiB，在 QoS 全局设置配置，独立于队列预算。详见 [二进制接入](../app-guide/BINARY.md)。
+
 此页配置仅在选择 **Fast DDS** 时生效。选择 vSomeIP 后界面提供独立的 ID/部署/SD/UDP-TCP/资源配置，公共 CM 队列仍可设置，见 [SOME/IP 指南](SOMEIP.md)。
 
-前提：已按 [环境准备](GETTING_STARTED.md) 配好 SDK 和生成器。下列命令均在仓库根目录执行。当前参数目录对应 Fast DDS 3.6.2；它区分 DDS 已实现、本中间件已接入，以及尚不可使用的选项。
+前提：已完成 [环境启动](START.md)。下列命令均在仓库根目录执行。当前参数目录对应 Fast DDS 3.6.2；它区分 DDS 已实现、本中间件已接入，以及尚不可使用的选项。
 
 ## 1. 不修改 QoS，也可以直接生成
 
@@ -10,13 +12,13 @@
 ./amw gui
 ```
 
-打开终端给出的网址，直接点击“校验”，再点击“生成 src-gen”。默认 demo 不需要填写任何新 QoS 字段，demo 工程的默认 GUI 交付目录是 `out/delivery/demo/src-gen/`，其他工程按工程 ID 分目录。
+打开终端给出的网址，直接点击“校验”，再点击“生成 AmwKit”。默认 demo 不需要填写任何新 QoS 字段，demo 工程的默认 GUI 交付目录是 `out/delivery/demo/AmwKit/`，其他工程按工程 ID 分目录。
 
 新建策略时，输入名称并点击“新建默认策略”，即可得到可使用的策略。无需把表单中的默认值逐个保存。每个开放字段都有默认值，界面显示当前值、继承值以及是否已自定义。“恢复继承”只清除该字段的覆盖；“整份策略恢复默认”清除该策略的队列和 DDS 覆盖，使用前应留意它可能被多个实例引用。
 
 默认采用 best_effort、volatile、KEEP_LAST 深度 16；DDS 样本上限与初始分配为 16，可靠写入最大阻塞时间为 20 ms；CM 队列为 16 个样本、4 MiB，满时丢弃最旧样本。Deadline、Lifespan 和活性租约默认无限；DDS 发布为同步模式，Data-sharing 默认关闭。普通 SHM 由独立网络开关控制。
 
-这些是 **AMW 的版本化默认值**，不应理解为所有 Fast DDS 原始默认值。旧工程的七个策略字段仍有效，其行为保持原基线。未配置的新字段会补齐默认值，不改写源 JSON。默认值目录版本会记录在生成清单和 `metadata/qos.effective.json` 中。
+这些是 **AMW 的版本化默认值**，不应理解为所有 Fast DDS 原始默认值。七个公共策略字段与 DDS 专用覆盖共同参与解析。未配置字段补齐默认值，不改写源 JSON。默认值目录版本会记录在生成清单和 `metadata/qos.effective.json` 中。
 
 ## 2. 修改输出消息的可靠性
 
@@ -24,8 +26,8 @@
 2. 保持“消息策略模板”，选择要修改的策略，例如 demo 的 `state`。
 3. 作用范围选择“输出 · DataWriter”，将“可靠性”从 `best_effort` 改为 `reliable`。
 4. 点击“应用”。如有字段或组合错误，窗口会保留输入并显示错误，可直接修正重试。
-5. 点击主界面的“校验”，检查整个工程的收发兼容性；通过后“保存草稿”，再“生成 src-gen”。
-6. 交付完整 src-gen；应用工程师重新编译受影响的应用。
+5. 点击主界面的“校验”，检查整个工程的收发兼容性；通过后“保存草稿”，再“生成 AmwKit”。
+6. 交付完整 AmwKit；应用工程师重新编译受影响的应用。
 
 Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共享模板影响所有引用它的实例或端点；只想修改某个消息时，先“复制当前策略”，再按下一节给目标端点选择新策略。
 
@@ -40,7 +42,7 @@ Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共
 | 配置范围 | 优先顺序（右侧优先） |
 |---|---|
 | 选择消息模板 | 实例默认策略 → 单个消息端点策略 |
-| 模板中的消息参数 | AMW 默认值 → 旧版公共字段 → Topic 同名字段 → Writer/Reader 显式字段 |
+| 模板中的消息参数 | AMW 默认值 → 公共策略字段 → Topic 同名字段 → Writer/Reader 显式字段 |
 | 通信实例和分组 | AMW 默认值 → 项目 QoS → 实例 QoS |
 
 界面提供枚举下拉框、布尔开关、带范围的数值输入、秒/纳秒时间、无限时间/容量选项，以及可增删的列表和嵌套表单。64 位线程亲和掩码使用十进制字符串保存，避免浏览器数值精度损失。十六进制数据每两个字符表示一个字节，例如 `414d57`。
@@ -66,7 +68,7 @@ Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共
 - transient/persistent 持久化服务、手动活性断言、延迟启用实体、内容过滤、安全插件等需要对应的 CM 接口或部署能力，当前尚未接入。
 - Discovery Server/STATIC、自定义 GUID、外部地址映射、TCP/TLS/自定义传输、任意内置插件属性不属于已接入的配置。它们明确显示为不可用，不会保存一个看似有效但实际被忽略的值。
 
-因此，本次提供标准与扩展的可视化配置框架和上述有效参数，**不声明每一个 Fast DDS API 成员都已接入**。准确范围以参数目录及本表为准。官方依据：[标准 QoS](https://fast-dds.docs.eprosima.com/en/v3.6.2/fastdds/dds_layer/core/policy/standardQosPolicies.html)、[Fast DDS 扩展](https://fast-dds.docs.eprosima.com/en/v3.6.2/fastdds/dds_layer/core/policy/eprosimaExtensions.html)。
+配置工具提供标准与扩展的可视化配置框架和上述有效参数，**不声明每一个 Fast DDS API 成员都已接入**。准确范围以参数目录及本表为准。官方依据：[标准 QoS](https://fast-dds.docs.eprosima.com/en/v3.6.2/fastdds/dds_layer/core/policy/standardQosPolicies.html)、[Fast DDS 扩展](https://fast-dds.docs.eprosima.com/en/v3.6.2/fastdds/dds_layer/core/policy/eprosimaExtensions.html)。
 
 ## 5. 校验怎样帮助排错
 
@@ -83,26 +85,18 @@ Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共
 
 ## 6. 可直接运行的自定义策略示例
 
-仓库提供完整工程 [examples/qos/project.cm.json](../examples/qos/project.cm.json)，复用 demo 的业务消息。它配置了 reliable、transient_local、历史深度 3、分区、异步发布和流量控制器，并为一个输出单独选择策略。示例用于验证配置，不是项目容量建议。
+仓库提供完整工程 [examples/qos/project.cm.json](../../examples/qos/project.cm.json)，复用 demo 的业务消息。它配置了 reliable、transient_local、历史深度 3、分区、异步发布和流量控制器，并为一个输出单独选择策略。示例用于验证配置，不是项目容量建议。
 
 ```bash
 ./amw validate --project examples/qos/project.cm.json
 ./amw build --demo --project examples/qos/project.cm.json \
-  --output out/delivery/qos/src-gen --build-dir out/build/qos
+  --output out/delivery/qos/AmwKit --build-dir out/build/qos
 ```
 
-预期得到 `out/delivery/qos/src-gen/` 和 `out/build/qos/amw_producer`、`amw_consumer`。需要 SDK/Gen；失败时先按 [排错指南](TROUBLESHOOTING.md) 检查环境。实际网络验证方法和各平台证据见 [验证记录](VALIDATION.md)。
+预期得到 `out/delivery/qos/AmwKit/` 和 `out/build/qos/amw_producer`、`amw_consumer`。需要 SDK/Gen；失败时先按 [排错指南](TROUBLESHOOTING.md) 检查环境。实际网络验证方法和各平台证据见 [验证记录](../reference/SUPPORT.md)。
 
 只查看生成结果时，首先读 `metadata/qos.effective.json`：它按实例和端点列出最终值、模板名和警告。`generated/qos.hpp` 是私有 DDS 配置实现，已被 `apps.cpp` 引用；业务仍只包含 `apps.hpp`。
 
-## 7. 维护参数目录
+## 7. 下一步
 
-`tools/amw_tool/qos.py` 维护字段类型、默认值、支持条件和 C++ 映射，GUI 从同一目录获取控件描述。调整后同步 schema：
-
-```bash
-python3 tools/update_qos_schema.py
-python3 tools/update_qos_schema.py --check
-python3 -m unittest discover -s tests -p 'test_qos.py'
-```
-
-新增参数必须检查实际 SDK 头文件、生成后编译和必要的行为验证，不能仅因为 JSON 能保存就宣称已支持。默认值变化应更新默认值目录版本与迁移说明，不能悄悄改变旧工程的含义。
+校验后按 [交付指南](DELIVERY.md) 保存源工程并交付完整包。应用行为见 [运行手册](../app-guide/RUNTIME.md)；维护参数目录与 schema 的人员阅读 [依赖与参数维护](../development/DEPENDENCIES.md#5-维护-qos-参数目录)。

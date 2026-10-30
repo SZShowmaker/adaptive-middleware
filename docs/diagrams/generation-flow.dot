@@ -20,22 +20,22 @@ digraph Generation {
 
   subgraph cluster_generate {
     label=""; fontsize=15; color="#99F6E4"; style="rounded,filled"; fillcolor="#F0FDFA";
-    split [shape=plaintext, fillcolor="#F0FDFA", fontsize=15, label="③  生成两部分代码，组成同一份契约包"];
+    split [shape=plaintext, fillcolor="#F0FDFA", fontsize=15, label="③  按绑定 / 载荷模式生成同一份契约包"];
     split -> idl; split -> api;
-    idl [label="Fast DDS 路径：生成 IDL\nmetadata/messages.idl"];
+    idl [label="Fast DDS typed 路径：生成 IDL\nmetadata/messages.idl"];
     gen [label="官方 Fast DDS-Gen 4.3.0\n开发机运行 JAR，使用 JDK 17", fillcolor="#FEF3C7", color="#FBBF24"];
     wire [label="DDS 通信代码\ngenerated/wire/*\nDDS 类型、序列化、TypeSupport"];
-    api [label="生成业务类型与 App 接口\ngenerated/types.hpp\ngenerated/apps.hpp + apps.cpp\n包含类型转换、路由和策略", fillcolor="#CCFBF1", color="#14B8A6"];
+    api [label="生成 App 端点接口\ngenerated/types.hpp\ngenerated/apps.hpp + apps.cpp\nbinary：endpoints/ 按 App 编译\ntyped / vSomeIP：业务 DTO 和转换", fillcolor="#CCFBF1", color="#14B8A6"];
     {rank=same; gen; api;}
     idl -> gen -> wire;
   }
-    package [label="单目录交付  out/delivery/<工程>/src-gen/\n生成接口 + CM / 日志 / 时间源码 + 三平台 SDK\nCMake / 配置 / 手册 / 清单\n由工具维护；业务代码另放", fillcolor="#CCFBF1", color="#14B8A6", fontsize=13];
+    package [label="单目录交付  out/delivery/<工程>/AmwKit/\n生成接口 + CM 源码 + 三平台 SDK\nFast DDS binary 使用公共固定字节类型\nCMake / 配置 / 手册 / 清单\n由工具维护；业务代码另放", fillcolor="#CCFBF1", color="#14B8A6", fontsize=13];
     wire -> package; api -> package;
     someip [label="SOME/IP 路径：载荷编码\ngenerated/someip_wire.hpp\nmetadata/someip-contract.json"];
     split -> someip -> package;
   editor -> split;
 
-  code [label="手写业务逻辑\n包含 apps.hpp / 日志 / 时间 API\n统一链接 amw::app", fillcolor="#DBEAFE", color="#60A5FA"];
+  code [label="手写业务逻辑\n包含 apps.hpp\nbinary 业务字节布局由应用维护\n统一链接 amw::app", fillcolor="#DBEAFE", color="#60A5FA"];
   sdk [label="所选绑定的 build-kit 提供\n目标平台 SDK\n头文件、库、CMake 配置", fillcolor="#FEF3C7", color="#FBBF24"];
   {rank=same; code; package; sdk;}
   code -> package [style=invis];
@@ -44,6 +44,6 @@ digraph Generation {
   output [label="⑤  交付并运行应用\nLinux x64  /  AArch64 Linux  /  Windows x64\n可执行程序 + 所需运行库", fillcolor="#312E81", color="#312E81", fontcolor="white", fontsize=14];
   build -> output;
   note [shape=plaintext, fillcolor="#F8FAFC", fontsize=11, fontcolor="#475569",
-        label="蓝色：手工维护   ·   青色：配置 / 生成   ·   黄色：外部工具 / 依赖   ·   紫色：编译 / 交付\nGen 也由 build-kit 提供；生成得到 C++ 源码，编译后才有库和程序。\n修改消息、连接或部署 → 重新校验、生成、编译；运行时不需要 GUI / Python / Java。"];
+        label="蓝色：手工维护   ·   青色：配置 / 生成   ·   黄色：外部工具 / 依赖   ·   紫色：编译 / 交付\nbinary 无需 Gen；Gen 由 build-kit 提供给 typed 路径。\n修改消息、连接或部署 → 重新校验、生成、编译；运行时不需要 GUI / Python / Java。"];
   output -> note [style=invis];
 }

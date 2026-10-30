@@ -5,6 +5,9 @@
 src-gen/
 src-gen.lock
 src-gen.previous/
+AmwKit/
+AmwKit.lock
+AmwKit.previous/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake

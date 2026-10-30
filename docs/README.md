@@ -1,49 +1,56 @@
 # 文档导航
 
-这套文档按实际工作步骤组织。只需要生成 src-gen 的工程师，可以先读前三份；应用开发者继续阅读接入和运行说明；维护中间件的人再看架构及需求。
+文档按三种职责组织。先走完自己的一条路线，遇到具体参数再查参考文档，不必按目录逐份阅读。
 
-| 顺序 | 文档 | 读完应该能做什么 |
-|---|---|---|
-| 1 | [环境准备与首次生成](GETTING_STARTED.md) | 配好本机路径，运行示例生成，找到输出文件。 |
-| 2 | [类型文件编写](JSON_FORMAT.md) | 把自己的消息字段、数组、目标列表写成 JSON。 |
-| 3 | [可视化配置操作](QUICKSTART_GUI.md) | 通过工程栏新建/打开/导出，按工程保存草稿与生成，从随包 .amw.json 恢复工程，可设置生成位置，使用类型库与详情面板，切换应用配置/数据流图，配输入输出、生成并保存。 |
-| 通信组件 / SOME/IP | [组件选择与外部互通](SOMEIP.md) | 项目统一选择组件，按输出设置 UDP/TCP，配置节点、ID、端口、SD 和队列。 |
-| SOME/IP 上板 | [ARM64 到 Windows 验证](SOMEIP_BOARD_VALIDATION.md) | 准备双节点工程、编译部署、检查实机 UDP/TCP 并保存证据。 |
-| QoS 配置 | [默认策略与 QoS 表单](QOS.md) | 使用默认值，按需修改参数，配置实例/消息覆盖并排查兼容性。 |
-| 4 | [命令行参考](CLI.md) | 指定工程和输出目录，写重复执行的生成命令。 |
-| App 开发者 | [CM 应用开发手册](app-guide/README.md) | 拿到一个 src-gen 后直接集成、调用接口，理解生命周期、线程、错误与指标；此手册原样随包交付。 |
-| 5 | [业务接入与交付](INTEGRATION.md) | 理解生成目录，用 CMake 链接，在团队间交付完整产物。 |
-| 6 | [跨平台构建](BUILD.md) | 使用包内三平台 SDK，配置匹配的编译器与 ARM 工具链路径。 |
-| 公共基础模块 | [日志与时间工具](app-guide/LOGGING.md) | 指定 XML 路径、配置分级终端输出、正确启停日志、打印时间戳和测耗时。 |
-| 7 | [运行说明](RUNTIME.md) | 正确理解发送结果、回调线程、队列、匹配查询与启停并发时的快照语义。 |
-| 遇到问题时 | [常见问题](TROUBLESHOOTING.md) | 根据出错阶段查路径、模型、生成保护、库和网络。 |
-| 接手开发 / 新开 AI 对话 | [开发交接与前情提要](../DEVELOPMENT_CONTEXT.md) | 了解项目背景、已确认约定、代码入口、验证范围和后续方向，再执行本次任务。 |
-| 团队开发与提交 | [仓库协作约定](CONTRIBUTING.md) | 区分公共代码与个人文件，审查公开主分支及历史，在自己的 Linux 环境部署。 |
-| 维护产品时 | [架构](ARCHITECTURE.md) | 知道各部分职责及后续扩展的位置。 |
-| 核对支持范围时 | [验证记录](VALIDATION.md) | 区分实际验证结果与尚未验证的环境。 |
-| 评估 AUTOSAR CM 对标时 | [CM 规范差距评估](CM_GAP_ASSESSMENT.md) | 按 R25-11 核对接口、服务语义和 DDS 协议差距，区分已有工程能力、待验证项与后续改造建议。 |
-| 规划开发时 | [需求基线](REQUIREMENTS.md)、[路线图](ROADMAP.md) | 理解产品目标；其中历史示例不是当前输入模板。 |
+## 路线一：工程配置人员
 
-想先看全貌，可先看架构中的两张图：[生成流程与组件关系](ARCHITECTURE.md#2-从-json-到一条消息的过程)。图片同时提供 PNG 和可放大的 SVG；维护方式见 [图片源文件说明](diagrams/README.md)。
+目标：定义通信关系，保存可复现的源工程，交付一份完整 AmwKit。
 
-输出类型较多时，使用 [类型名/嵌套字段搜索与结构预览](QUICKSTART_GUI.md#搜索并确认数据类型) 明确选择完整消息类型。
+1. [启动环境](project-guide/START.md)：Python 与外部 SDK 准备、首次启动、编译前提。
+2. [配置工程](project-guide/GUI.md)：新建/打开、类型搜索、App 输入输出、连接、部署和保存。
+3. 按项目组件配置通信：[Fast DDS 与 QoS](project-guide/FAST_DDS.md)或 [SOME/IP](project-guide/SOMEIP.md)。
+4. [生成与交付](project-guide/DELIVERY.md)：区分源配置、草稿、快照和交付包，交给应用团队。
 
+按需查询：[类型与工程 JSON](reference/JSON.md)、[CLI 参数](reference/CLI.md)、[配置与生成排错](project-guide/TROUBLESHOOTING.md)。
 
-## 本仓库常用术语
+## 路线二：应用开发工程师
 
-| 术语 | 在这里的含义 |
+目标：拿到 AmwKit 后，完成接入、构建、运行和故障定位。
+
+1. [应用手册入口](app-guide/README.md)：确认组件、载荷模式、接口位置和示例适用范围。
+2. [集成与三平台构建](app-guide/INTEGRATION.md)：完整 CMake、工具链与部署步骤。
+3. [应用接口](app-guide/API.md)：实例、发布、回调、Result、指标；binary 另读 [字节契约](app-guide/BINARY.md)，vSomeIP 另读 [路由与载荷约定](app-guide/SOMEIP.md)。
+4. [运行语义](app-guide/RUNTIME.md)：线程、队列、启停、所有权与可靠性边界。
+5. [应用排错](app-guide/TROUBLESHOOTING.md)：从编译、启动、匹配到收发及停止定位。
+
+这条路线的全部文档与固定示例原样交付到 `AmwKit/guide/`，离开中间件仓库仍能阅读。不需要应用开发者先学习生成器内部实现。
+
+## 路线三：中间件维护人员
+
+目标：理解边界、定位源码、验证改动、维护依赖并提交。
+
+1. [架构与源码入口](development/ARCHITECTURE.md)：模型、生成器、CM、绑定、打包的关系。
+2. [构建](development/BUILD.md) → [验证方法](development/TESTING.md)：按模式构建，按修改范围选测试。
+3. [依赖维护](development/DEPENDENCIES.md)：本地配置、外部 SDK、工具版本与更新。
+4. [协作与提交](development/CONTRIBUTING.md)：公共源码、外部 SDK、个人配置、生成物的边界。
+
+设计参考：[产品要求](development/REQUIREMENTS.md)、[CM 规范差距](development/CM_GAP_ASSESSMENT.md)、[可评估的优化方向](development/IMPROVEMENTS.md)。
+
+专项操作：[SOME/IP 板端到 Windows 验证](development/SOMEIP_BOARD_VALIDATION.md)、[图片维护](diagrams/README.md)。
+
+## 共用参考与术语
+
+[支持与验证范围](reference/SUPPORT.md)描述已经获得的证据和限制；[当前开发基线](../DEVELOPMENT_CONTEXT.md)供接手维护时快速定位。二者不替代具体操作指南，也不记录讨论过程。
+
+| 术语 | 含义 |
 |---|---|
-| 类型文件 | 描述消息结构的 JSON，比如每个目标有哪些字段。 |
-| 工程 | 类型、App、连接、部署的一组配置，不等同于一个 C++ 可执行程序。 |
-| App / App 实例 | App 定义提供哪些输出、需要哪些输入；实例是某一次部署的身份，例如前摄像头和后摄像头可使用同一个 App 定义。 |
-| 服务接口 / Event | 服务接口把一组对外消息放在一起；Event 是其中一种可发布订阅的完整消息。 |
-| 输入/输出分组（逻辑端口） | App 使用某个服务接口的配置名称；GUI 默认建立一个输出组、自动命名输入组，按需在高级设置中调整。不是 UDP/TCP 的数字端口；操作见 [界面指南](QUICKSTART_GUI.md#3-配置输出和输入)。 |
-| SDK | 为某个目标平台准备好的头文件、库和 CMake 配置。Linux ARM SDK 不能拿去链接 Windows 程序。 |
-| Gen / 生成器 | 开发电脑上运行的代码生成工具。Fast DDS 模式先生成 IDL，再调用 Fast DDS-Gen；vSomeIP 模式不使用 Gen。 |
-| src-gen | 0.2 的完整交付根目录；包含 generated/ 接口源码、公共模块、三平台依赖、CMake、清单和手册。 |
-| DTO | 业务使用的普通 C++ 消息对象；当前在它与 DDS 内部消息对象之间进行转换。 |
-| Network Binding | 把公共 CM 通信操作落实到具体通信协议的一层实现，支持 Fast DDS 和 vSomeIP，工程统一选择。 |
+| 工程 | 一组类型、服务、App、连接和部署配置，不等于一个可执行程序。 |
+| 类型 | 消息字段定义。binary 中作为设计元数据，不能据此推断 C/C++ 内存布局。 |
+| 服务 / Event | 服务将一组输出组织起来；Event 是其中一条完整可发布订阅消息。 |
+| 输入/输出分组 | App 的逻辑端口名称，不是 UDP/TCP 数字端口。 |
+| App / 实例 | App 定义通信接口；实例确定本次部署的身份和输入来源。 |
+| AmwKit | 完整源码接入包，包含三平台 SDK；不是可直接跨平台运行的二进制。 |
+| NetworkBinding | 公共 CM 与协议实现之间的边界。 |
+| Gen | Fast DDS typed 模式使用的代码生成器；binary 和 vSomeIP 不调用它。 |
 
-文档中的 `/path/to/...`、`C:/tools/...` 均是占位示例，必须改成本机真实路径。命令的工作目录会在各节标明；除非另有说明，`./amw` 在本仓库根目录运行。
-
-应用启动时的网卡选择和初始发现对端覆盖见 [应用 API：启动网络](app-guide/API.md#启动时选择本机网络)。
+命令若未另行声明，均在中间件仓库根目录执行。`/path/to/...`、示例设备地址等均需换成本机实际值；应用手册明确使用应用工程或 AmwKit 作为工作目录。

@@ -1,6 +1,8 @@
 # 应用运行时：发送、回调、队列和启停
 
-本页公共 CM 生命周期适用于两种绑定。文中的 Participant、DDS 历史缓存和 DDS QoS 仅适用于 Fast DDS。SOME/IP 的服务发现、路由宿主启动顺序、匹配数、来源时间戳与传输限制见 [SOME/IP 应用接入](app-guide/SOMEIP.md)。发送成功均不表示远端业务处理完成。
+Fast DDS binary 使用固定字节类型，CM 不解释业务结构；指针发送同步复制，接收持有 shared_ptr<const Bytes>。Fast DDS 的 CM 不链接 AMW log/time，不产生 AMW 日志线程，错误依靠 Result/metrics；标准库时钟仍用于通信元数据。vSomeIP 保持原功能。Reliable 不是业务 ACK，二进制可靠端点要求 overflow=reject；重试/去重/重启握手归应用。[完整职责与调用方式](BINARY.md)。
+
+本页公共 CM 生命周期适用于两种绑定。文中的 Participant、DDS 历史缓存和 DDS QoS 仅适用于 Fast DDS。SOME/IP 的服务发现、路由宿主启动顺序、匹配数、来源时间戳与传输限制见 [SOME/IP 应用接入](SOMEIP.md)。发送成功均不表示远端业务处理完成。
 
 本文面向调用生成接口的 C++ 开发者。已经生成和编译成功后，仍需要按这些规则使用接口，才能正确处理过载、停止和多线程访问。代码入口见 [接入指南](INTEGRATION.md)。
 
@@ -31,11 +33,11 @@ start 成功表示本地配置的端点和工作线程已创建，不表示远�
 发送过程有几个先后阶段：
 
 ```text
-业务调用 try_publish → 中间件队列接纳 → 发送线程调用 DDS write
+业务调用 try_publish → 中间件队列接纳 → 发送线程调用绑定 write
                     → 网络/本机传输 → 对方接收 → 对方业务处理
 ```
 
-try_publish 返回成功只对应“队列接纳”。它不会等待对方处理，也不能证明对方此时在线。DDS 写入在另一个线程进行，失败累计在 send_failed 中。DDS reliable 策略也不是业务执行确认；若业务要求确认，需要额外的应用协议。
+try_publish 返回成功只对应“队列接纳”。它不会等待对方处理，也不能证明对方此时在线。绑定写入在另一个线程进行，失败累计在 send_failed 中。DDS reliable 策略也不是业务执行确认；若业务要求确认，需要额外的应用协议。
 
 | 常见返回 Code | 含义与处理方向 |
 |---|---|
@@ -85,10 +87,10 @@ try_publish 按值接收消息，可以传入对象或 std::move 后的对象。
 | accepted / received | accepted 是入队次数；接收端入队还会增加 received。它们不是全网收到/发出的总数。 |
 | replaced | 为新样本让位而丢弃的旧队列样本数。 |
 | rejected | 未接纳的提交和停止时丢弃的待处理样本都会计入，不能单独当作网络丢包率。 |
-| sent / send_failed | DDS write 成功或失败的次数；sent 不代表对方业务已收到。 |
+| sent / send_failed | 绑定 write 成功或失败的次数；sent 不代表对方业务已收到。 |
 | delivered / callback_failed | 回调正常返回或抛出异常的次数。 |
 | queue_high_water / queued_bytes | 队列历史最高样本数、当前排队数据的估算字节数。 |
-| matches() | 此端点当前 DDS 匹配数；不表示整套服务或对方业务健康。 |
+| matches() | 此端点当前绑定匹配数（SOME/IP 的含义见对应章节）；不表示整套服务或对方业务健康。 |
 
 指标在同一 Runtime 对象内累计，stop/start 不会清零。查询不存在的端点键当前返回零值，因此应先核对 routes.json 中的键，避免把拼写错误当作“没有流量”。
 
@@ -100,8 +102,10 @@ SampleInfo 中 receive_steady_ns 是本机单调时钟接收时间；dds_source_
 
 ## 7. 传输模式的范围
 
-Fast DDS 后端使用 UDP，可配置增加普通 Shared Memory Transport；Data-sharing 默认关闭，可在 QoS 表单中配置 off/auto/on，约束和生效条件见 [QoS 指南](QOS.md)。共享内存是否实际参与传输取决于两端环境；2026-10-20 已在 Linux x64 隔离环境验证普通 SHM 与 UDP 双订阅，并通过屏蔽 UDP 业务数据确认同机 SHM 路径。同日 ARM64 板端通过 SHM 接收栈定位并修复匹配查询死锁，修复后完成 180 秒连续接收与定时停止，具体范围见 [验证记录](VALIDATION.md)。这些结果不代表跨设备、长期负载或 Data-sharing 已验证。当前没有零拷贝、RPC、恰好一次处理或硬实时保证，协议扩展计划见 [路线图](ROADMAP.md)。
+Fast DDS 支持 UDP 和可选普通 SHM Transport。binary 不支持 Data-sharing；typed 的 Data-sharing 可配置 off/auto/on，但是否实际生效仍需验证两端类型、策略及环境。配置约束见 [QoS](QOS.md)。
+
+匹配成功、启用 SHM 或 `/dev/shm` 中出现文件，都不能单独证明业务数据走共享内存。实际传输需要受控观测；不要把同机收发解释为零拷贝。当前不保证硬实时、恰好一次处理或业务 ACK。
 
 ## 启动网络覆盖
 
-生成 App 的可选第二参数 `amw::cm::NetworkOptions` 仅覆盖本机 IPv4 网卡和初始发现对端。未设置继承生成值，显式空值清空；构造时复制，启动时校验，不支持热更新。Domain、Topic 和 QoS 仍由工程生成。调用与错误处理见 [应用 API](app-guide/API.md#启动时选择本机网络)。
+生成 App 的可选第二参数 `amw::cm::NetworkOptions` 仅覆盖本机 IPv4 网卡和初始发现对端。未设置继承生成值，显式空值清空；构造时复制，启动时校验，不支持热更新。Domain、Topic 和 QoS 仍由工程生成。调用与错误处理见 [应用 API](API.md#启动时选择本机网络)。

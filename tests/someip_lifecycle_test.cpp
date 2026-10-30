@@ -16,7 +16,7 @@ int main(){
   const auto deadline=std::chrono::steady_clock::now()+5s;
   while(producer.perception_frame.matches()==0&&std::chrono::steady_clock::now()<deadline)std::this_thread::sleep_for(10ms);
   int before=received;
-  for(int n=0;n<30;++n){amw_generated::demo_Frame_v1_0_0 frame;frame.frame_id=n;frame.objects.push_back({7,12.5f});assert(producer.perception_frame.try_publish(std::move(frame)));std::this_thread::sleep_for(10ms);}
+  for(int n=0;n<30;++n){amw_generated::demo_Frame frame;frame.frame_id=n;frame.objects.push_back({7,12.5f});assert(producer.perception_frame.try_publish(std::move(frame)));std::this_thread::sleep_for(10ms);}
   assert(received>before);
   std::atomic<bool> done{false};std::thread query([&]{while(!done){producer.perception_frame.matches();consumer.runtime.matches("perception.frame");}});
   producer.runtime.stop();consumer.runtime.stop();done=true;query.join();

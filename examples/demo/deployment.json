@@ -1,6 +1,7 @@
 {
   "format_version": 1,
   "binding": "fastdds",
+  "fastdds": {"payload_mode": "typed"},
   "transport": {
     "domain": 37,
     "shared_memory": false,

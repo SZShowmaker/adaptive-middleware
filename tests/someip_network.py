@@ -11,14 +11,14 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'tools'))
 from amw_tool.model import load_project,validate
 from amw_tool.cli import save_bundle,configuration
 from amw_tool.generate import generate
-OUT=ROOT/'out/verification/someip-network';BUILD=OUT/'build';DELIVERY=OUT/'src-gen'
+OUT=ROOT/'out/verification/someip-network';BUILD=OUT/'build';DELIVERY=OUT/'AmwKit'
 def prepare():
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'prepare-netns').write_text(os.readlink('/proc/self/ns/net'))
     b=load_project(ROOT/'examples/someip/project.cm.json')['bundle'];s=b['deployment']['someip']
     s['network']='amw_network_test';s['hosts']={'provider':{'address':'10.251.0.1','routing':'camera_front'},'consumer':{'address':'10.251.0.2','routing':'monitor'}}
     for i in b['deployment']['instances']:s['instances'][i['id']]['host']='provider' if i['app']=='producer' else 'consumer'
-    save_bundle(OUT/'project',b);generate(validate(b),DELIVERY,configuration(ROOT/'config.local.json'))
+    save_bundle(OUT/'project',b);generate(validate(b),DELIVERY,configuration())
     subprocess.run(['cmake','-S',str(ROOT),'-B',str(BUILD),'-DAMW_GENERATED_DIR='+str(DELIVERY),'-DAMW_BUILD_DEMO=ON','-DCMAKE_BUILD_TYPE=Debug'],check=True)
     subprocess.run(['cmake','--build',str(BUILD),'--parallel','4'],check=True)
 def run():

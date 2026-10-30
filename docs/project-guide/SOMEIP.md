@@ -1,6 +1,8 @@
 # 项目级通信组件与 SOME/IP 配置
 
-在仓库根目录操作，准备 Python 3 + jsonschema、CMake 3.22+，以及独立 `vsomeip-build-kit` 提供的 vSomeIP 3.6.4 三平台 SDK。SDK 的 Boost 为内部依赖；应用无需直接包含 Boost。将 `config.example.json` 的 `vsomeip_delivery_sdks` 路径改为自己的实际 SDK 安装目录，保存到被 Git 忽略的 `config.local.json`。
+> vSomeIP 保留本章的 DTO/编码和日志/时间功能。Fast DDS binary 使用 Bytes；Fast DDS typed 与 vSomeIP 使用类型化接口。Runtime/端点生命周期约定共用。
+
+前提：完成 [环境准备](START.md)，在 config.local.json 的 vsomeip_delivery_sdks 中配置 vSomeIP 3.6.4 三平台 SDK。SDK 的 Boost 是内部依赖，应用无需直接包含 Boost。以下在仓库根目录操作；编译示例还需要 CMake 3.22+ 和匹配的 C++17 编译器。
 
 完整可用的输入示例位于 `examples/someip/`，它与 DDS demo 使用同一组业务类型和 App API，frame 选择 TCP，health 选择 UDP：
 
@@ -8,14 +10,14 @@
 ./amw doctor --binding vsomeip
 ./amw validate --project examples/someip/project.cm.json
 ./amw build --project examples/someip/project.cm.json \
-  --output out/delivery/someip-demo/src-gen --build-dir out/build/someip --demo
+  --output out/delivery/someip-demo/AmwKit --build-dir out/build/someip --demo
 ```
 
-生成后交付整个 `out/delivery/someip-demo/src-gen/`。SOME/IP 生成不使用 Java、Fast DDS-Gen 或 DDS SDK；只需配置 `vsomeip_delivery_sdks`。Fast DDS 项目继续使用原来的 `delivery_sdks` 和生成器配置。两种包均支持 Linux x64、ARM64 Linux 和 Windows x64；各平台实际验证边界见 [VALIDATION.md](VALIDATION.md)。默认生成位置仍由 `project_id` 决定，示例中的 `--output` 是显式覆盖，两个示例的 project_id 均为 demo。
+生成后交付整个 `out/delivery/someip-demo/AmwKit/`。SOME/IP 生成不使用 Java、Fast DDS-Gen 或 DDS SDK；只需配置 `vsomeip_delivery_sdks`。Fast DDS 项目继续使用原来的 `delivery_sdks` 和生成器配置。两种包均支持 Linux x64、ARM64 Linux 和 Windows x64；各平台实际验证边界见 [支持与验证范围](../reference/SUPPORT.md)。默认生成位置仍由 `project_id` 决定，示例中的 `--output` 是显式覆盖，两个示例的 project_id 均为 demo。
 
 在两个终端先后运行 `out/build/someip/amw_producer camera_front 500` 和 `out/build/someip/amw_consumer monitor 7`，预期输出 `frames>0 health>0 invalid=0`。这是同机 IPC 验证，不能据此声称走了跨设备 TCP/UDP。
 
-实际板端到 Windows 的部署、抓包与验收步骤见 [上板验证指南](SOMEIP_BOARD_VALIDATION.md)。该指南是操作步骤，不代表实机验证已通过。
+实际板端到 Windows 的部署、抓包与验收步骤见 [上板验证指南](../development/SOMEIP_BOARD_VALIDATION.md)。已有验证范围见 [支持范围](../reference/SUPPORT.md)，不能将单一拓扑结果推广到所有部署。
 
 ## 界面操作
 
@@ -49,7 +51,7 @@ Linux 使用 SDK 默认 Unix-domain IPC，Windows 使用 SDK 默认本机 TCP IP
 - Service ID、同服务 Event ID/Eventgroup ID、Client ID、Service/Instance 对、同节点同协议服务端口不得冲突；TCP 31490..31999 预留给 Windows 本机路由 IPC。地址必须是具体 IPv4，SD 地址必须是组播地址。
 - SD 最小延迟不大于最大延迟；周期 Offer 必须小于 TTL；发送队列至少容纳完整最大消息。未知字段、超范围值和 SOME/IP 模式下的有效 DDS QoS 均拒绝。
 - 以类型上界计算载荷长度。UDP 限制 1392 字节，TCP 受 `max_payload_bytes` 限制；大消息请选择 TCP。本版没有 SOME/IP-TP。TCP 可靠传输不等于应用处理确认，也不能防止 CM 队列溢出丢弃。
-- 目前实现 Event 发布订阅。RPC、Field、选择性事件、E2E、安全策略、持久化、DDS↔SOME/IP 桥接和多种编码配置不在此次范围。
+- 目前实现 Event 发布订阅。RPC、Field、选择性事件、E2E、安全策略、持久化、DDS↔SOME/IP 桥接和多种编码配置尚未支持。
 - 本机及 Linux 隔离网络中的独立 vSomeIP 测试应用使用手写载荷验证双向编码；这不等于已验证所有第三方 SOME/IP 栈或宣称符合 AUTOSAR AP。
 
 启动失败时先检查宿主、IPv4、实例重复、端口占用、依赖库和环境覆盖。生成程序拒绝 `VSOMEIP_CONFIGURATION`、应用级同名配置环境变量、配置模块覆盖，以及当前目录 `vsomeip.json`/`vsomeip/`，防止环境静默改变生成契约。不要修改系统配置排错；请在独立运行目录清除冲突并重试。

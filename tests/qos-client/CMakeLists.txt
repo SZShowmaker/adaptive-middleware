@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(amw_qos_consumer LANGUAGES CXX)
 if(NOT AMW_GENERATED_DIR)
-  message(FATAL_ERROR "Set AMW_GENERATED_DIR to the examples/qos src-gen delivery")
+  message(FATAL_ERROR "Set AMW_GENERATED_DIR to the examples/qos AmwKit delivery")
 endif()
 add_subdirectory("${AMW_GENERATED_DIR}" delivery)
 add_executable(qos_delivery_test ../qos_delivery_test.cpp)

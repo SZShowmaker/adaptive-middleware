@@ -4,14 +4,14 @@
 
 | 图片 | 解决的问题 | 可编辑源文件 | 放大版本 |
 |---|---|---|---|
-| [生成流程](generation-flow.png) | JSON 怎么变成 IDL、src-gen，最后怎样编译为程序？ | [generation-flow.dot](generation-flow.dot) | [SVG](generation-flow.svg) |
-| [组件关系](component-map.png) | build-kit、CM、日志/时间、绑定、业务进程如何关联，后续模块放哪里？ | [component-map.dot](component-map.dot) | [SVG](component-map.svg) |
+| [生成流程](generation-flow.png) | JSON 怎么变成 IDL、AmwKit，最后怎样编译为程序？ | [generation-flow.dot](generation-flow.dot) | [SVG](generation-flow.svg) |
+| [组件关系](component-map.png) | build-kit、CM、日志/时间、绑定、业务进程如何关联？ | [component-map.dot](component-map.dot) | [SVG](component-map.svg) |
 
-PNG 用于文档预览，SVG 用于放大查看或放入设计文档。两者由同一份 DOT 源文件生成。图示描述当前 0.2.0 的双绑定结构；灰色虚线框为规划内容，不代表已经实现。具体平台验证范围以 [验证记录](../VALIDATION.md) 为准。
+PNG 用于文档预览，SVG 用于放大查看或放入设计文档。两者由同一份 DOT 源文件生成。图示描述当前 0.2.0 的双绑定结构，只展示当前实现。具体平台验证范围以 [验证记录](../reference/SUPPORT.md) 为准。
 
 ## 修改图片
 
-只有维护图片的人需要安装 Python 3、Graphviz 和中文字体。普通使用者生成 src-gen、构建中间件时不需要 Graphviz。
+只有维护图片的人需要安装 Python 3、Graphviz 和中文字体。普通使用者生成 AmwKit、构建中间件时不需要 Graphviz。
 
 Linux（Ubuntu / Debian）可以安装：
 
@@ -37,14 +37,14 @@ python tools/render_diagrams.py
 
 提交前打开 PNG 检查中文是否完整、箭头有无穿过文字、缩小后能否辨认；同时预览 README 和架构文档中的图片。把修改后的 `.dot`、对应 PNG/SVG 及相关文档一并提交，避免源码与图片不一致。
 
-出现 `Graphviz 'dot' was not found` 时检查安装和 `PATH`；中文显示方框时检查字体安装，再重新生成。不同 Graphviz 或字体版本可能造成布局和图片字节差异，维护时应检查视觉结果。本轮图片使用 Graphviz 2.43.0 和 Noto Sans CJK SC，在 Linux 生成；未验证 Windows 绘图环境。
+出现 `Graphviz 'dot' was not found` 时检查安装和 `PATH`；中文显示方框时检查字体安装，再重新生成。不同 Graphviz 或字体版本可能造成布局和图片字节差异，维护时应检查视觉结果。图片在 Linux 生成；Windows 绘图环境尚未验证。
 
 ## 内容约定
 
 - 生成流程保持“配置 → 校验 → 生成 → 编译 → 交付”的顺序，明确区分源码和二进制产物。
 - 公共 CM 是共用运行库；图中不可将其画成每次生成的代码或独立消息转发进程。
 - GUI、CLI、Java 和 Gen 属于开发环境；Fast DDS 库属于应用的构建及运行依赖。
-- 新增绑定应与 Fast DDS 绑定并列；未来功能仍用虚线框，并明确写“未实现”。
-- 组件关系图是职责与数据路径概览；线程切换、队列和启动停止细节查 [运行说明](../RUNTIME.md)。
+- 图片仅表达当前实现，待评估方向放在维护指南，不混入运行路径。
+- 组件关系图是职责与数据路径概览；线程切换、队列和启动停止细节查 [运行说明](../app-guide/RUNTIME.md)。
 
 生成脚本：[tools/render_diagrams.py](../../tools/render_diagrams.py)。

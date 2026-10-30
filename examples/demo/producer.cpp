@@ -11,7 +11,7 @@ int main(int argc, char **argv) {
     }
     int rounds = argc > 2 ? std::stoi(argv[2]) : 500;
     for (int n = 0; n < rounds; ++n) {
-        amw_generated::demo_Frame_v1_0_0 frame;
+        amw_generated::demo_Frame frame;
         frame.frame_id = n;
         frame.speed = static_cast<float>(n % 100);
         frame.objects.push_back({7, 12.5f});

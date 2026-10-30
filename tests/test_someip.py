@@ -69,9 +69,9 @@ class SomeipModelTest(unittest.TestCase):
             root=Path(temp);emit(validate(b),root)
             (root/'probe.cpp').write_text(r'''#include "someip_wire.hpp"
 #include <cassert>
-int main(){using namespace amw_generated;wire_All_v1_0_0 v;v.mode=wire_Mode_v1_0_0::Ready;v.name="A";v.matrix={{{-1,2},{3,4}}};v.names={"B"};
+int main(){using namespace amw_generated;wire_All v;v.mode=wire_Mode::Ready;v.name="A";v.matrix={{{-1,2},{3,4}}};v.names={"B"};
 sw::Encoder out(99);encode(out,v);std::vector<uint8_t> golden={0,0,0,1,0,0,0,5,239,187,191,65,0,255,255,0,2,0,3,0,4,0,0,0,9,0,0,0,5,239,187,191,66,0};assert(out.data==golden);
-wire_All_v1_0_0 copy;sw::Decoder in(golden.data(),golden.size());decode(in,copy);in.finish();assert(copy.name==v.name&&copy.names==v.names&&copy.matrix==v.matrix&&copy.mode==v.mode);
+wire_All copy;sw::Decoder in(golden.data(),golden.size());decode(in,copy);in.finish();assert(copy.name==v.name&&copy.names==v.names&&copy.matrix==v.matrix&&copy.mode==v.mode);
 golden[3]=99;bool bad=false;try{sw::Decoder invalid(golden.data(),golden.size());decode(invalid,copy);}catch(const std::invalid_argument&){bad=true;}assert(bad);}
 ''')
             subprocess.run(['c++','-std=c++17','-I'+str(ROOT/'include'),'-I'+str(root/'generated'),str(root/'probe.cpp'),'-o',str(root/'probe')],check=True,capture_output=True)
@@ -88,11 +88,11 @@ class SomeipDeliveryTest(unittest.TestCase):
         from amw_tool.cli import configuration
         from amw_tool.generate import generate,emit
         from amw_tool.package import profiles
-        config=configuration(ROOT/'config.local.json')
+        config=configuration()
         config={'vsomeip_delivery_sdks':config['vsomeip_delivery_sdks']}
         model=load_project(ROOT/'examples/someip/project.cm.json')
         with tempfile.TemporaryDirectory(prefix='amw someip delivery ') as temp:
-            out=Path(temp)/'src-gen';manifest=generate(model,out,config)
+            out=Path(temp)/'AmwKit';manifest=generate(model,out,config)
             self.assertEqual(manifest['binding'],'vsomeip')
             self.assertNotIn('generator_sha256',manifest)
             self.assertFalse((out/'generated/wire').exists())

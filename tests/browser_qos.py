@@ -74,7 +74,7 @@ try:
         client=page.evaluate("qosCataloguePromise.then(c=>qosEffective(c,'writer',model.deployment.policies.state))")
         assert client==validation['routes']['camera_front'][0]['qos']
         page.locator('#generate').click();page.wait_for_function("document.getElementById('status').textContent.startsWith('生成完成')",timeout=180000)
-        delivery=ROOT/'out/delivery/demo/src-gen'
+        delivery=ROOT/'out/delivery/demo/AmwKit'
         effective=json.loads((delivery/'metadata/qos.effective.json').read_text())
         frame=effective['instances']['camera_front']['endpoints']['perception.frame']['effective']
         assert frame['history.depth']==8 and frame['publish_mode.kind']=='asynchronous'

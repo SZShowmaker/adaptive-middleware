@@ -1,5 +1,7 @@
 # CM 接口介绍与调用规则
 
+Fast DDS binary 接口使用 BinaryPublisher / Bytes，类型库不是内存布局定义；请先读 [二进制接口](BINARY.md)。本章的 DTO/字段示例只适用于显式 typed 模式和 vSomeIP，公共 Runtime 生命周期/队列/统计仍通用。
+
 本页公共接口由 Fast DDS 和 vSomeIP 两种后端共用。DDS 特有字段与实体说明不映射为 SOME/IP QoS；后者的 `SampleInfo`、matches、网络参数及路由宿主要求见 [SOMEIP.md](SOMEIP.md)。
 
 本文适用于各 App 的生成接口。代码中的具体类型、成员和实例名是**固定示例**，实际名称以自己的 `apps.hpp`、`types.hpp` 和配置快照为准。文中的“端口”是服务端口名称，不是 UDP 数字端口。
@@ -20,12 +22,20 @@
 | producer 的部署实例为 camera_front | 构造时使用 `producer app("camera_front")` |
 | 输出端口 perception，消息 frame | 发布成员 `app.perception_frame` |
 | 输入端口 perception，消息 frame | 注册函数 `app.on_perception_frame(...)` |
-| 类型 demo.Frame，版本 1.0.0 | `amw_generated::demo_Frame_v1_0_0` |
+| 类型 demo.Frame，版本 1.0.0 | `amw_generated::demo_Frame` |
 | 统计端点键 | `"perception.frame"`，不是成员名的下划线形式 |
+
+typed/vSomeIP 的 `types.hpp` 集中管理无版本号别名，例如：
+
+```cpp
+using demo_Frame = demo_Frame_v1_0_0; // 由生成器维护，应用不手改
+```
+
+结构体、枚举及嵌套字段使用同一规则；发布参数、订阅回调和本手册示例使用 `demo_Frame`。原版本化定义仍保留，旧名称可继续编译。一个工程内每个类型 ID 只允许一个版本，冲突时生成前报错。更新 JSON 中的版本及引用、重新生成后，别名自动指向新版本；字段变更仍可能要求修改业务代码和同步升级收发端，不保证跨版本 ABI/通信兼容。binary 不生成业务类型别名，继续提供 `Bytes` 接口。
 
 App ID 和部署实例 ID 不同。一个 App 类可对应多个实例，实例决定实际路由来源；构造时不能传入别的 App 的实例。App 构造完成只建立本地端点配置，还需要调用 start。
 
-`apps.hpp` 是精确接口声明；`metadata/model.resolved.json` 的 `deployment.instances` 用于查实例属于哪个 App；`metadata/routes.json` 顶层按实例列出端点及策略。当前不会读取这些 JSON 文件来动态创建端点，配置已固化到 `apps.cpp` 及私有 `qos.hpp`；完整有效值见 `metadata/qos.effective.json` 和 [QoS 说明](QOS.md)。
+`apps.hpp` 是精确接口声明；`metadata/model.resolved.json` 的 `deployment.instances` 用于查实例属于哪个 App；`metadata/routes.json` 顶层按实例列出端点及策略。当前不会读取这些 JSON 文件来动态创建端点，配置已固化到生成实现（binary 为 `endpoints/`，typed/vSomeIP 为 `apps.cpp`；DDS 另有私有 `qos.hpp`）；完整有效值见 `metadata/qos.effective.json` 和 [QoS 说明](QOS.md)。
 
 ### 启动时选择本机网络
 
@@ -61,7 +71,7 @@ amw_generated::producer app("camera_front", network);
 以固定 demo 为例：
 
 ```cpp
-amw_generated::demo_Frame_v1_0_0 frame{};
+amw_generated::demo_Frame frame{};
 frame.frame_id = 1;
 frame.speed = 12.5f;
 frame.objects.push_back({7, 3.0f});
@@ -132,7 +142,7 @@ void on_<端口>_<消息>(
 
 ```cpp
 app.on_perception_frame([](
-    std::shared_ptr<const amw_generated::demo_Frame_v1_0_0> sample,
+    std::shared_ptr<const amw_generated::demo_Frame> sample,
     amw::cm::SampleInfo info) {
     // sample->frame_id、sample->objects 等可在此读取。
     // info 是通信时间信息，不自动等于传感器采集时间。

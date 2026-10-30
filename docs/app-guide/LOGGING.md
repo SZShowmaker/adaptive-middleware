@@ -1,8 +1,10 @@
 # 终端日志与时间工具
 
-本章要求中间件 0.1.1 及以上，适用于提供 `amw::log`、`amw::time` 的中间件版本。日志供业务 App、CM 和后续平台模块共用；0.2 交付包将其公共源码放在 runtime/，不按每个 App 重复生成。
+适用范围：vSomeIP 交付或仓库独立日志构建。Fast DDS 交付已移除本模块及时间模块，不提供这里的头文件、targets、XML 或示例构建目标。Fast DDS 应用自行选择日志/时间工具；通信错误由 Result/metrics 暴露。
 
-首版只向 **stderr** 打印，所有等级共用一个输出流。不创建日志文件、不滚动文件、不上传 DDS、不监听 XML 变化。应用可自行重定向 stderr；重定向产生的文件不由中间件管理。Fast DDS 自己的内部日志仍由其自身机制管理，不受本 XML 过滤。
+本章适用于 vSomeIP 包提供的 `amw::log`、`amw::time`。源码位于 runtime/，同一应用进程使用统一日志会话。
+
+当前实现只向 **stderr** 打印，所有等级共用一个输出流。不创建日志文件、不滚动文件、不上传 DDS、不监听 XML 变化。应用可自行重定向 stderr；重定向产生的文件不由中间件管理。Fast DDS 自己的内部日志仍由其自身机制管理，不受本 XML 过滤。
 
 ## 1. 从完整示例开始
 
@@ -26,13 +28,13 @@ if (!result) {
 
 ## 2. 构建与运行
 
-在业务目录准备完整 src-gen，并复制本手册 logging.cpp 为 main.cpp。下面是仅使用日志/时间的完整 CMakeLists.txt：
+在业务目录准备完整 AmwKit，并复制本手册 logging.cpp 为 main.cpp。下面是仅使用日志/时间的完整 CMakeLists.txt：
 
 ```cmake
 cmake_minimum_required(VERSION 3.22)
 project(log_client LANGUAGES CXX)
 set(AMW_BUILD_CM OFF CACHE BOOL "Only use log/time")
-add_subdirectory(src-gen)
+add_subdirectory(AmwKit)
 add_executable(log_client main.cpp)
 target_link_libraries(log_client PRIVATE amw::log amw::time)
 amw_deploy(log_client)
@@ -49,16 +51,6 @@ cmake --build build --parallel 4
 此方式不查找 DDS。若业务同时使用通信，按 [接入指南](INTEGRATION.md) 链接 amw::app，它已传递日志和时间模块依赖。日志仍由应用显式初始化和关闭。
 
 Windows 使用 VS 2022，构建加 --config Release；ARM 使用包内 toolchains/aarch64-linux.cmake 并指定 AMW_TOOLCHAIN_ROOT。详见接入指南。公共库可通过 BUILD_SHARED_LIBS 选择静态或动态构建。
-
-维护者仍可在中间件仓库根目录独立验证基础库：
-
-```bash
-cmake -S . -B out/build/log-only \
-  -DAMW_BUILD_CM=OFF -DAMW_BUILD_LOG_EXAMPLE=ON \
-  -DCMAKE_BUILD_TYPE=Release
-cmake --build out/build/log-only --parallel 4
-ctest --test-dir out/build/log-only --output-on-failure
-```
 
 ## 3. XML 配置逐项说明
 
@@ -97,7 +89,7 @@ capacity × maxMessageBytes 不超过 64 MiB；这是队列正文预算，不是
 
 模块采用“最具体的点分名称优先”：例如 `cm=DEBUG` 对 `cm.send`、`cm.receive` 生效，对 `cmd` 不生效；再写 `cm.receive=ERROR`，接收模块采用 ERROR。没有匹配配置则使用 defaultLevel。模块名由调用者传入，不要求在 XML 中逐个注册。
 
-等级设 INFO 时，输出 INFO、WARN、ERROR、FATAL；设 OFF 时关闭该模块。`FATAL` 不自动退出或终止程序。没有旧项目的 ALWAYS、NOTICE、DEBUG_FP，也不接受 INFO 拼写错误后的静默降级。
+等级设 INFO 时，输出 INFO、WARN、ERROR、FATAL；设 OFF 时关闭该模块。`FATAL` 不自动退出或终止程序。不支持的等级名称会被拒绝，不会静默降级。
 
 未知字段、重复节点/模块、无效值、格式错误、缺失必填项都会使初始化失败。请将配置错误修好后再启动，不要把日志初始化成功与 XML 文件读取失败混为一谈。
 
@@ -146,7 +138,7 @@ auto submitted = amw::log::write("perception", amw::log::Level::info, text);
 
 初始化前和 shutdown 后的日志不会输出。初始化失败信息请由应用用 stderr 报告。CM 本身不会寻找 XML 或偷偷初始化日志；只使用已经建立的日志会话。init/shutdown 由应用控制线程负责，不在静态对象析构、信号处理器或日志格式化回调中调用。
 
-shutdown 停止接纳新记录，并等待已接纳记录全部尝试输出；因此应先停止所有产生日志的线程。终端或管道阻塞时，日志后台线程和 shutdown 仍可能等待；后台线程不会反过来让提交者等待队列腾出空间。进程被 kill、崩溃或异常终止时可能丢失缓存；包括 FATAL 在内，首版没有同步紧急输出通道。
+shutdown 停止接纳新记录，并等待已接纳记录全部尝试输出；因此应先停止所有产生日志的线程。终端或管道阻塞时，日志后台线程和 shutdown 仍可能等待；后台线程不会反过来让提交者等待队列腾出空间。进程被 kill、崩溃或异常终止时可能丢失缓存；包括 FATAL 在内，当前实现没有同步紧急输出通道。
 
 同进程通过本日志模块提交的记录逐条输出，不会在一条记录中拼入另一条记录的内容。多线程按实际入队顺序输出；时间在调用处采集，因此并发情况下显示时间不一定严格递增。不协调其他进程、直接 printf 或第三方库对同一终端的写入。
 

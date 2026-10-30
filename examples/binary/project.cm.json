@@ -1,0 +1,157 @@
+{
+  "format_version": 1,
+  "type_files": [
+    "types.cmtypes.json"
+  ],
+  "deployment_file": "deployment.json",
+  "model": {
+    "format_version": 1,
+    "project_id": "binary_demo",
+    "service_interfaces": [
+      {
+        "id": "example.Control",
+        "version": "1.0.0",
+        "events": [
+          {
+            "id": 1,
+            "name": "command",
+            "type": {
+              "ref": "example.Payload",
+              "version": "1.0.0"
+            }
+          },
+          {
+            "id": 2,
+            "name": "state",
+            "type": {
+              "ref": "example.Payload",
+              "version": "1.0.0"
+            }
+          }
+        ]
+      },
+      {
+        "id": "example.Result",
+        "version": "1.0.0",
+        "events": [
+          {
+            "id": 1,
+            "name": "result",
+            "type": {
+              "ref": "example.Payload",
+              "version": "1.0.0"
+            }
+          },
+          {
+            "id": 2,
+            "name": "ack",
+            "type": {
+              "ref": "example.Payload",
+              "version": "1.0.0"
+            }
+          }
+        ]
+      }
+    ],
+    "apps": [
+      {
+        "id": "platform",
+        "provides": [
+          {
+            "id": "control",
+            "interface": {
+              "ref": "example.Control",
+              "version": "1.0.0"
+            }
+          }
+        ],
+        "requires": [
+          {
+            "id": "perception",
+            "interface": {
+              "ref": "example.Result",
+              "version": "1.0.0"
+            },
+            "events": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      {
+        "id": "worker",
+        "provides": [
+          {
+            "id": "output",
+            "interface": {
+              "ref": "example.Result",
+              "version": "1.0.0"
+            }
+          }
+        ],
+        "requires": [
+          {
+            "id": "input",
+            "interface": {
+              "ref": "example.Control",
+              "version": "1.0.0"
+            },
+            "events": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      {
+        "id": "observer",
+        "provides": [],
+        "requires": [
+          {
+            "id": "input",
+            "interface": {
+              "ref": "example.Result",
+              "version": "1.0.0"
+            },
+            "events": [
+              1
+            ]
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "from": {
+          "app": "platform",
+          "provided": "control"
+        },
+        "to": {
+          "app": "worker",
+          "required": "input"
+        }
+      },
+      {
+        "from": {
+          "app": "worker",
+          "provided": "output"
+        },
+        "to": {
+          "app": "platform",
+          "required": "perception"
+        }
+      },
+      {
+        "from": {
+          "app": "worker",
+          "provided": "output"
+        },
+        "to": {
+          "app": "observer",
+          "required": "input"
+        }
+      }
+    ]
+  }
+}

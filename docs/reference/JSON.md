@@ -1,10 +1,12 @@
 # 如何编写消息类型文件（JSON v1）
 
-通信组件由 `deployment.binding` 在整个工程统一选择 `fastdds` 或 `vsomeip`。Fast DDS 使用现有 `transport`/QoS；SOME/IP 使用独立 `deployment.someip`，`transport` 保留为切换兼容数据但在 SOME/IP 下不生效，策略只接受 CM 队列字段。完整可验证示例见 `examples/someip/project.cm.json`，配置字段、默认值和外部编码约定见 [SOME/IP 指南](SOMEIP.md)。
+Fast DDS：省略 deployment.fastdds 时默认 binary；可显式配置 `{"payload_mode":"binary","max_payload_bytes":1048576}`。binary 中类型库只保存业务说明和引用，不生成 DTO 或逐字段编码；应用负责布局和解析。DTO 工程需显式 `payload_mode=typed`，demo 已显式保留 typed。模式切换需要全体应用适配重编译。详见 [二进制接入](../app-guide/BINARY.md)。
+
+通信组件由 `deployment.binding` 在整个工程统一选择 `fastdds` 或 `vsomeip`。Fast DDS 使用现有 `transport`/QoS；SOME/IP 使用独立 `deployment.someip`，`transport` 保留为切换兼容数据但在 SOME/IP 下不生效，策略只接受 CM 队列字段。完整可验证示例见 `examples/someip/project.cm.json`，配置字段、默认值和外部编码约定见 [SOME/IP 指南](../project-guide/SOMEIP.md)。
 
 这份文档面向需要为自己的 App 定义收发数据的开发者。你不需要先掌握 DDS 或 IDL；先列出“一条消息中有哪些字段”，再用下面的格式把它们写出来即可。
 
-**类型文件用来描述数据结构。** 例如“车速是一个浮点数，单位为 m/s”，写在类型文件中；某一时刻的车速 `12.5`，由业务程序在运行时填写并发送。配置工具根据类型文件生成 C++ 数据类型和通信代码。
+**类型文件用来描述数据结构。** 例如“车速是一个浮点数，单位为 m/s”，写在类型文件中；某一时刻的车速 `12.5`，由业务程序在运行时填写并发送。typed/vSomeIP 根据类型文件生成 C++ 数据类型和编码；binary 保留其设计信息，业务实现字节布局与解析。
 
 建议按顺序阅读前五节，完成自己的第一份文件。工程和网络配置放在第八节，需要时再查。
 
@@ -17,7 +19,7 @@
 | 车速，单位 m/s | speed | float32，单精度浮点数 |
 | 制动是否激活 | brake_active | bool，布尔值 |
 
-新建一个 UTF-8 文本文件，命名为 `vehicle.cmtypes.json`，完整内容如下，也可以直接复制仓库中的 [vehicle.cmtypes.json](../examples/type-guide/vehicle.cmtypes.json)。文件名可以更换，建议保留 `.cmtypes.json` 后缀，方便识别。
+新建一个 UTF-8 文本文件，命名为 `vehicle.cmtypes.json`，完整内容如下，也可以直接复制仓库中的 [vehicle.cmtypes.json](../../examples/type-guide/vehicle.cmtypes.json)。文件名可以更换，建议保留 `.cmtypes.json` 后缀，方便识别。
 
 ```json
 {
@@ -48,7 +50,7 @@
 }
 ```
 
-可以把这个定义理解为下面的 C++ 结构体。这里只说明数据含义，实际生成的类名会包含版本号。
+可以把这个定义理解为下面的 C++ 结构体。这里只说明数据含义；typed/vSomeIP 的公开名称是 `amw_generated::vehicle_VehicleState`，由 types.hpp 的别名映射版本。binary 不生成该 DTO。
 
 ```cpp
 struct VehicleState {
@@ -165,7 +167,7 @@ perception.Frame：一帧感知结果
     └── category：perception.Category 枚举
 ```
 
-下面是一份可以完整保存为 `perception.cmtypes.json` 并导入的文件，仓库中也提供了可直接使用的 [perception.cmtypes.json](../examples/type-guide/perception.cmtypes.json)：
+下面是一份可以完整保存为 `perception.cmtypes.json` 并导入的文件，仓库中也提供了可直接使用的 [perception.cmtypes.json](../../examples/type-guide/perception.cmtypes.json)：
 
 ```json
 {
@@ -231,25 +233,29 @@ perception.Frame：一帧感知结果
 - `objects` 的 `max_length: 128` 表示最多 128 个目标，不是 128 字节。业务程序填入多少个目标，就发送多少个；没有目标时可以发送空列表。
 - 配置项 `"id": 1` 是字段编号；名为 `object_id` 的成员才保存运行时的目标编号。不同结构体可以各自从字段编号 1 开始。
 
-生成后，业务代码可以这样填充数据（需要包含生成的 `types.hpp`）：
+在 typed/vSomeIP 模式生成后，业务代码可以这样填充数据（需要包含生成的 `types.hpp`）：
 
 ```cpp
-amw_generated::perception_Frame_v1_0_0 frame;
+amw_generated::perception_Frame frame;
 frame.frame_id = 100;
 frame.sensor_name = "front_camera";
 
-amw_generated::perception_Object_v1_0_0 object;
+amw_generated::perception_Object object;
 object.object_id = 7;
 object.position = {12.5f, -0.3f, 0.0f};
-object.category = amw_generated::perception_Category_v1_0_0::Vehicle;
+object.category = amw_generated::perception_Category::Vehicle;
 frame.objects.push_back(object);
 ```
 
-这时 `frame` 中有一个目标。把它交给生成 App 类中对应的发布接口即可；发布接口名称取决于你在界面中填写的输出端口和消息名，见 [README 中的接入示例](../README.md#接入自己的应用)。
+这时 `frame` 中有一个目标。把它交给生成 App 类中对应的发布接口即可；发布接口名称取决于你在界面中填写的输出端口和消息名，见 [应用接口说明](../app-guide/API.md)。
 
 ## 4. 命名、编号和枚举有什么规则
 
 **名称。** 类型名可以用点分层，例如 `vehicle.VehicleState`；每一段以及字段名、枚举项都使用英文字母开头的字母、数字、下划线。不要使用中文名称、空格、连字符、连续两个下划线或 C++/IDL 保留字。中文含义写在 `description` 中。也不要仅靠大小写区分两个名称；校验器会拒绝部分名称冲突，生成器也有命名限制。
+
+**一个类型只选一个版本。** 同一项目（包括合并后的全部类型文件）内，每个类型 ID 只能有一个版本；结构体和枚举都适用。`version` 及引用中的版本仍必填、必须匹配，用于协议追踪和校验。typed/vSomeIP 在 `types.hpp` 中为每个类型生成无版本号别名，例如 `using perception_Frame = perception_Frame_v1_0_0;`，App 参数、回调和嵌套字段使用无版本名称；原版本化类型保留兼容。binary 不生成业务 DTO，应用仍自行维护业务类型。
+
+去掉版本后缀后发生的名称冲突也会被拒绝，例如 `a.B` 与 `a_B`、`a.B` 与 `a.B_v1_0_0`，以及类型别名与 App 类名或生成辅助函数同名。升级版本时，应在包外源工程更新该类型及全部引用，再重新生成和编译各端；不能通过同时导入两个版本来升级。稳定名称不代表布局或线上协议自动兼容。
 
 **字段编号。** 字段 `id` 在同一个结构体内必须唯一，合法范围是 0～268435455，建议从 1 开始。字段换了排列位置仍应保留原编号；不要因为在中间插入新字段就给后面的字段重新编号，也不要把已删除字段的编号立即用于另一种含义。保留编号有助于维护协议，但不等于本版本支持新旧结构体自动互通。
 
@@ -257,12 +263,12 @@ frame.objects.push_back(object);
 
 ## 5. 写好后如何导入、检查并生成代码
 
-1. 在仓库根目录运行 `./amw gui`，打开提示的本地网址。首次使用先按 [README](../README.md) 配置 SDK 和生成器。
+1. 在仓库根目录运行 `./amw gui`，打开提示的本地网址。首次使用先按 [README](../../README.md) 配置 SDK 和生成器。
 2. 点击“新建工程”，填写工程 ID（本例使用 `perception_project`）；点击“导入类型 JSON”，选择自己编写的 `.cmtypes.json` 文件，在预览中确认后点击“应用”。有跨文件引用时，把相关类型文件一并导入。
 3. 添加发送 App，在它的“增加输出”中填写服务端口和消息名，并选择刚导入的结构体类型。例如选择 `perception.Frame`。
 4. 添加接收 App，在“选择输入”中选中发送方的输出，并勾选要接收的完整消息。这里勾选 Frame 就会接收完整的目标列表，不能只勾选 Frame 内部的某个字段。
 5. 点击“校验”。导入时能显示出来，只说明完成了读取和预览，不代表已经通过所有类型、连接和部署检查。
-6. 校验通过后点击“生成 src-gen”。默认产物位于 `out/delivery/perception_project/src-gen/`，页面提前显示完整路径。点击“保存草稿”后，源配置保存在 `out/editor/perception_project/`。
+6. 校验通过后点击“生成 AmwKit”。默认产物位于 `out/delivery/perception_project/AmwKit/`，页面提前显示完整路径。点击“保存草稿”后，源配置保存在 `out/editor/perception_project/`。
 
 也可以在保存后用命令行检查和生成整个工程：
 
@@ -273,7 +279,7 @@ frame.objects.push_back(object);
 
 `--project` 接收的是**工程入口文件**，不能把 `perception.cmtypes.json` 直接传给它；当前命令行没有单独校验类型文件的子命令。
 
-界面导入已有的同名、同版本类型时，会替换编辑器中的原定义。修改已有类型前建议先导出工程包留存，再重新校验受影响的输出和输入。生成后的 `src-gen` 由工具维护，业务变更应修改 JSON 源文件，不要手改生成代码。
+界面导入已有的同名、同版本类型时，会替换编辑器中的原定义；同 ID 不同版本会被拒绝，原模型不变。修改已有类型前建议先导出工程包留存，再重新校验受影响的输出和输入。生成后的 `AmwKit` 由工具维护，业务变更应修改 JSON 源文件，不要手改生成代码。
 
 ## 6. 常见问题与排查方法
 
@@ -281,6 +287,7 @@ frame.objects.push_back(object);
 |---|---|
 | 文件无法解析、duplicate JSON key | JSON 不允许注释、末尾多余逗号或同一个对象中重复的键；字符串及键名必须用双引号。 |
 | unknown primitive | 是否写成了 float/int 等未支持名称，应使用 float32/int32 等明确位宽的类型。 |
+| multiple versions | 同一类型 ID 只保留一个版本，并同步修改字段和消息引用。 |
 | unknown type/version | ref 的名字和版本是否与定义完全相同；被引用的文件是否已经导入或加入 type_files。 |
 | duplicate field name、duplicate/invalid | 同一结构体中是否有重复字段名或字段编号。 |
 | invalid/reserved identifier、name collision | 名称是否包含非法字符、保留字，或与其他生成名称冲突。 |
@@ -304,7 +311,7 @@ frame.objects.push_back(object);
 
 例如将 `perception.Object` 从 `1.0.0` 改为 `1.1.0` 后，引用它的 Frame 定义中的 `ref/version` 也要更新，并评审 Frame 自身及其服务接口的版本。版本号不会自动沿引用关系更新。
 
-当前版本的中间件按相同通信定义互通：底层类型名称包含完整类型版本，DDS Topic 名称包含服务接口版本。**把版本改为 1.1.0 并不意味着它会自动兼容 1.0.0。** 需要同步更新有关 App 的配置，重新生成、编译，并验证收发双方。
+同一类型 ID 只允许一个版本；升级时同步修改定义及所有引用，不将新旧版本同时加入工程。typed 的底层类型名包含类型版本；binary 使用固定字节类型，由应用校验业务版本。DDS Topic 包含服务接口版本。**把版本改为 1.1.0 并不意味着它会自动兼容 1.0.0。** 需要同步更新有关 App 的配置，重新生成、编译，并验证收发双方。
 
 ## 8. 类型文件、工程文件和部署文件的关系
 
@@ -312,10 +319,10 @@ frame.objects.push_back(object);
 
 | 文件 | 回答的问题 | 示例 |
 |---|---|---|
-| 类型文件 | 一条消息包含哪些数据、各是什么类型？ | [messages.cmtypes.json](../examples/demo/types/messages.cmtypes.json) |
-| 工程入口文件 | 加载哪些类型文件？有哪些 App、服务接口和消息连接？ | [project.cm.json](../examples/demo/project.cm.json) |
-| 部署文件 | 每个 App 有哪些运行实例？输入绑定到谁？网络和队列怎样配置？ | [deployment.json](../examples/demo/deployment.json) |
-| 界面导出或 src-gen 根目录附带的 .amw.json | 如何将类型、逻辑工程和部署一起保存、传给别人，再用界面打开？ | 使用“导出工程包”，或成功生成后的 src-gen/<工程ID>.amw.json。 |
+| 类型文件 | 一条消息包含哪些数据、各是什么类型？ | [messages.cmtypes.json](../../examples/demo/types/messages.cmtypes.json) |
+| 工程入口文件 | 加载哪些类型文件？有哪些 App、服务接口和消息连接？ | [project.cm.json](../../examples/demo/project.cm.json) |
+| 部署文件 | 每个 App 有哪些运行实例？输入绑定到谁？网络和队列怎样配置？ | [deployment.json](../../examples/demo/deployment.json) |
+| 界面导出或 AmwKit 根目录附带的 .amw.json | 如何将类型、逻辑工程和部署一起保存、传给别人，再用界面打开？ | 使用“导出工程包”，或成功生成后的 AmwKit/<工程ID>.amw.json。 |
 
 工程入口包含 `format_version`、`type_files`、`deployment_file` 和 `model`。`type_files` 是类型文件路径列表，`deployment_file` 是部署文件路径；相对路径都以工程入口文件所在目录为起点。类型跨文件引用时，相关文件都应列在 `type_files` 中。`.amw.json` 工程包的顶层是 `types/project/deployment`，与命令行入口的格式不同。
 
@@ -346,14 +353,14 @@ frame.objects.push_back(object);
 
 同一生成工程共用一组 transport 配置，部署变更需要重新生成、编译。不同设备若要限定各自不同的网卡地址，需要分别生成相应部署配置，同时保持用于互通的类型、服务和实例约定一致。队列字节统计不等于进程总内存，DDS 缓存和其他对象也会占用内存。
 
-需要核对全部必填项时，可查看 [类型 schema](../schemas/types.schema.json)、[工程 schema](../schemas/project.schema.json) 和 [部署 schema](../schemas/deployment.schema.json)。这些文件供工具做结构校验，类型引用、连接等规则还由公共校验器检查。运行时行为见 [RUNTIME.md](RUNTIME.md)，界面逐步操作见 [QUICKSTART_GUI.md](QUICKSTART_GUI.md)。
+需要核对全部必填项时，可查看 [类型 schema](../../schemas/types.schema.json)、[工程 schema](../../schemas/project.schema.json) 和 [部署 schema](../../schemas/deployment.schema.json)。这些文件供工具做结构校验，类型引用、连接等规则还由公共校验器检查。运行时行为见 [运行语义](../app-guide/RUNTIME.md)，界面逐步操作见 [GUI 操作指南](../project-guide/GUI.md)。
 
-0.2 的交付根目录为 src-gen，内部 generated/ 保存接口，metadata/ 保存模型和路由。JSON 格式保持 v1；交付布局变化不改变类型/服务契约。
+0.2 的交付根目录为 AmwKit，内部 generated/ 保存接口，metadata/ 保存模型和路由。JSON 格式保持 v1；交付布局变化不改变类型/服务契约。
 
 
 ## 9. QoS 默认值与显式覆盖
 
-策略字段现在可省略；`policies` 中的一份空对象就是可用的默认策略。新增可选 `policy.dds`，按 `topic`、`writer`、`reader` 保存覆盖；部署和实例的可选 `qos` 按 `participant`、`publisher`、`subscriber` 保存分组覆盖。现有七个公共策略字段仍可读取，详细优先级见 [QoS 指南](QOS.md)。
+策略字段可省略；`policies` 中的一份空对象就是可用的默认策略。可选 `policy.dds`，按 `topic`、`writer`、`reader` 保存覆盖；部署和实例的可选 `qos` 按 `participant`、`publisher`、`subscriber` 保存分组覆盖。现有七个公共策略字段仍可读取，详细优先级见 [QoS 指南](../project-guide/FAST_DDS.md)。
 
 下面是**策略对象片段**，放在部署的 `policies` 中，不是完整部署文件：
 
@@ -377,4 +384,4 @@ frame.objects.push_back(object);
 
 带点号的键是完整字段名，不是嵌套对象。时间使用 `{"seconds": 1, "nanoseconds": 0}` 或 `"infinite"`；支持无限的资源上限使用 `"unlimited"`；流量控制器名称 `"default"` 由生成器映射为 SDK 默认控制器，不需要用户知道内部字符串。
 
-完整可运行输入见 [QoS 示例工程](../examples/qos/project.cm.json)及其 [部署文件](../examples/qos/deployment.json)。源模型只需保留覆盖；生成包的 `metadata/qos.effective.json` 才是包含全部默认值的最终策略快照。不可用字段会在导入/校验时拒绝，不能用手写 JSON 绕过界面限制。
+完整可运行输入见 [QoS 示例工程](../../examples/qos/project.cm.json)及其 [部署文件](../../examples/qos/deployment.json)。源模型只需保留覆盖；生成包的 `metadata/qos.effective.json` 才是包含全部默认值的最终策略快照。不可用字段会在导入/校验时拒绝，不能用手写 JSON 绕过界面限制。

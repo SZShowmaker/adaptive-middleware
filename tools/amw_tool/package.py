@@ -101,13 +101,22 @@ def profiles(config, binding="fastdds"):
 def assemble(root, config, cancel=None, binding="fastdds"):
     selected = profiles(config, binding)
     runtime = root / 'runtime'
-    for directory in ('include', 'src', 'third_party/tinyxml2'):
-        shutil.copytree(ROOT / directory, runtime / directory)
+    if binding == 'vsomeip':
+        for directory in ('include', 'src', 'third_party/tinyxml2'):
+            shutil.copytree(ROOT / directory, runtime / directory)
+    else:
+        for relative in ('include/amw/cm/cm.hpp', 'include/amw/cm/bytes.hpp',
+                         'include/amw/cm/fastdds_binding.hpp', 'src/cm.cpp',
+                         'src/fastdds_binding.cpp', 'src/fastdds_binary.cpp'):
+            target=runtime / relative
+            target.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(ROOT / relative,target)
     shutil.copytree(ROOT / 'tools/package', root, dirs_exist_ok=True)
     shutil.copyfile(ROOT / 'cmake/AmwRuntime.cmake', root / 'cmake/AmwRuntime.cmake')
     (root / 'cmake/Binding.cmake').write_text(f'set(AMW_BINDING {binding})\n', encoding='utf-8')
-    (root / 'config').mkdir()
-    shutil.copyfile(ROOT / 'docs/app-guide/examples/logging.xml', root / 'config/logging.xml')
+    if binding == 'vsomeip':
+        (root / 'config').mkdir()
+        shutil.copyfile(ROOT / 'docs/app-guide/examples/logging.xml', root / 'config/logging.xml')
     metadata = {}
     for platform, (prefix, entry) in selected.items():
         destination = root / 'dependencies' / platform

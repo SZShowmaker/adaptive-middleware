@@ -1,6 +1,6 @@
 # SOME/IP 应用接入
 
-拿到 `src-gen/` 后，按 [集成指南](INTEGRATION.md) 添加 CMake 子目录并链接 `amw::app`。业务继续包含 `apps.hpp`，构造 App、注册回调、调用 `runtime.start()`、`try_publish()` 和 `runtime.stop()`，与 Fast DDS 包的写法相同。更换组件后需重新生成并编译全部相关应用；不承诺两个后端二进制 ABI 或线上报文相同。
+拿到 `AmwKit/` 后，按 [集成指南](INTEGRATION.md) 添加 CMake 子目录并链接 `amw::app`。业务包含 `apps.hpp`，构造 App、注册回调、调用 `runtime.start()`、`try_publish()` 和 `runtime.stop()`。CM 生命周期与 Fast DDS 共用；消息参数采用 DTO，与 Fast DDS binary 的 Bytes 接口不同。更换组件后需适配接口、重新生成并编译全部相关应用；不承诺两个后端二进制 ABI 或线上报文相同。
 
 查 `generation-manifest.json` 的 `binding` 确认所选组件。SOME/IP 包自带对应的三平台 SDK，不需要 Java、Gen 或 DDS SDK；`amw_deploy()` 部署相应动态库与默认日志 XML。
 

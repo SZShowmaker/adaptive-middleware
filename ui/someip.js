@@ -88,7 +88,7 @@ async function openSomeip(initialInstance=null){
    if(rev!==revision)throw Error('工程已修改，请重新打开配置');
    try{await api('validate',draft)}catch(e){error.textContent=e.message;throw e}
    if(JSON.stringify(draft)!==JSON.stringify(model))change(()=>model=draft);
-   report('SOME/IP 配置已应用；保存工程后重新生成 src-gen');
+   report('SOME/IP 配置已应用；保存工程后重新生成 AmwKit');
   });
  }catch(e){report(e.message,true)}
 }

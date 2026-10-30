@@ -1,5 +1,7 @@
 #include <amw/cm/cm.hpp>
+#ifdef AMW_CM_LOGGING
 #include <amw/log/log.hpp>
+#endif
 #include <cassert>
 #include <condition_variable>
 #include <iostream>
@@ -81,10 +83,13 @@ int main(int argc, char** argv) {
     try { apply_network_options(defaults, empty_peer); }
     catch (const std::invalid_argument &) { rejected = true; }
     assert(rejected);
+    (void)argc; (void)argv;
+#ifdef AMW_CM_LOGGING
     struct LogScope {
         ~LogScope() { amw::log::shutdown(); }
     } logs;
     if (argc == 2) assert(amw::log::initialize({"cm-test", argv[1]}));
+#endif
     auto binding = std::make_shared<TestBinding>();
     Runtime rt([binding] { return binding; });
     auto p = Publisher<int>(rt.add_publisher(event("out")));
@@ -177,6 +182,8 @@ int main(int argc, char** argv) {
         assert(!retained.running());
         assert(retained.stop());
     }
+#ifdef AMW_CM_LOGGING
     if (argc == 2) assert(amw::log::metrics().accepted > 0);
+#endif
     std::cout << "runtime: overflow, errors, restart, rollback, callback stop passed\n";
 }

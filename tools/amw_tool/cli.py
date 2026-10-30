@@ -8,16 +8,19 @@ from .generate import generate
 from .package import profiles
 from .paths import project_paths
 ROOT=Path(__file__).resolve().parents[2]
-def configuration(path):
-    p=Path(path).resolve();c=read(p)
-    for key in ('sdk_prefix','generator_jar','java'):
+def configuration(path=None):
+    p=Path(path or ROOT/'config.local.json').resolve();c=read(p)
+    def resolve(value):
+        x=Path(value).expanduser()
+        return str(x if x.is_absolute() else (p.parent/x).resolve())
+    for key in ('sdk_prefix','generator_jar','java','preprocessor'):
         if key in c and c[key] and (key!='java' or '/' in c[key] or '\\' in c[key]):
-            x=Path(c[key]).expanduser();c[key]=str(x if x.is_absolute() else (p.parent/x).resolve())
+            c[key]=resolve(c[key])
     for entry in list(c.get('delivery_sdks',{}).values()) + list(c.get('vsomeip_delivery_sdks',{}).values()):
         for key in ('sdk_prefix',):
-            x=Path(entry[key]).expanduser();entry[key]=str(x if x.is_absolute() else (p.parent/x).resolve())
+            entry[key]=resolve(entry[key])
         for key,value in entry.get('extra_files',{}).items():
-            x=Path(value).expanduser();entry['extra_files'][key]=str(x if x.is_absolute() else (p.parent/x).resolve())
+            entry['extra_files'][key]=resolve(value)
     return c
 def save_bundle(directory,b):
     directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
@@ -27,10 +30,10 @@ def save_bundle(directory,b):
 def main(argv=None):
     parser=argparse.ArgumentParser(prog='amw');sub=parser.add_subparsers(dest='command',required=True)
     for command in ('validate','generate','gui','build','doctor'):
-        p=sub.add_parser(command);p.add_argument('--config',default=str(ROOT/'config.local.json'))
+        p=sub.add_parser(command);p.add_argument('--config',default=str(ROOT/'config.local.json'),help='local SDK/tool configuration (default: config.local.json)')
         if command=='doctor':p.add_argument('--binding',choices=['fastdds','vsomeip'],default='fastdds')
         if command!='doctor':p.add_argument('--project',default=str(ROOT/'examples/demo/project.cm.json'))
-        if command in ('generate','build'):p.add_argument('--output',help='output directory (default: out/delivery/<project_id>/src-gen)')
+        if command in ('generate','build'):p.add_argument('--output',help='output directory (default: out/delivery/<project_id>/AmwKit)')
         if command=='build':
             p.add_argument('--build-dir',default=str(ROOT/'out/build/native'));p.add_argument('--toolchain');p.add_argument('--build-type',choices=['Debug','Release','RelWithDebInfo'],default='Debug');p.add_argument('--demo',action='store_true')
         if command=='gui':p.add_argument('--port',type=int,default=8765)

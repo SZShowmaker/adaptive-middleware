@@ -21,11 +21,12 @@ try:
         page=browser.new_page(viewport={'width':1440,'height':1000});errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:18772');page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
+        assert page.locator('#generate').inner_text() == '生成 AmwKit'
         def rename(name):
             bundle=page.evaluate('model');bundle['project']['project_id']=name
             page.locator('#advancedTools > summary').click();page.locator('#edit').click()
             page.locator('#dialogBody textarea').fill(json.dumps(bundle));page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
-            page.wait_for_function('(name)=>document.getElementById("generationPath").textContent.includes("/"+name+"/src-gen")',arg=name)
+            page.wait_for_function('(name)=>document.getElementById("generationPath").textContent.includes("/"+name+"/AmwKit")',arg=name)
 
         def save():
             page.locator('#save').click();page.wait_for_function("document.getElementById('status').textContent==='草稿已保存'")
@@ -43,25 +44,25 @@ try:
         page.locator('#deliveryRoot').fill(str(custom))
         page.wait_for_function("!document.getElementById('apply').disabled")
         page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
-        page.wait_for_function('(path)=>document.getElementById("generationPath").textContent.includes(path)',arg=str(custom/'path_second/src-gen'))
+        page.wait_for_function('(path)=>document.getElementById("generationPath").textContent.includes(path)',arg=str(custom/'path_second/AmwKit'))
         assert page.evaluate('[JSON.stringify(model),history.length,revision]')==original
         # Reload keeps the local location preference; loading another model derives a new project subdirectory.
         page.reload();page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
-        page.wait_for_function('(path)=>document.getElementById("generationPath").textContent.includes(path)',arg=str(custom/'path_second/src-gen'))
+        page.wait_for_function('(path)=>document.getElementById("generationPath").textContent.includes(path)',arg=str(custom/'path_second/AmwKit'))
         page.locator('#generate').click();page.wait_for_function("document.getElementById('cancelGeneration').disabled===false")
         rename('path_third')
         assert page.locator('#generate').is_disabled()
         page.wait_for_function("document.getElementById('status').textContent.startsWith('生成完成')",timeout=120000)
-        assert str(custom/'path_second/src-gen') in page.locator('#status').inner_text()
+        assert str(custom/'path_second/AmwKit') in page.locator('#status').inner_text()
         assert '请重新生成' in page.locator('#status').inner_text()
-        resolved=json.loads((custom/'path_second/src-gen/metadata/model.resolved.json').read_text())
+        resolved=json.loads((custom/'path_second/AmwKit/metadata/model.resolved.json').read_text())
         assert resolved['project']['project_id']=='path_second'
-        assert not (custom/'path_third/src-gen').exists()
+        assert not (custom/'path_third/AmwKit').exists()
         save();assert first.read_bytes()==before
         page.locator('#editGenerationPath').click();page.get_by_role('button',name='恢复默认位置',exact=True).click()
         page.wait_for_function("!document.getElementById('apply').disabled")
         page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
-        page.wait_for_function('(path)=>document.getElementById("generationPath").textContent.includes(path)',arg=str(ROOT/'out/delivery/path_third/src-gen'))
+        page.wait_for_function('(path)=>document.getElementById("generationPath").textContent.includes(path)',arg=str(ROOT/'out/delivery/path_third/AmwKit'))
         # An invalid draft ID must never become a filesystem path, even through direct requests.
         invalid=page.evaluate('model');invalid['project']['project_id']='../escaped'
         response=page.evaluate('async bundle=>{try{await api("save",bundle);return "accepted"}catch(e){return e.message}}',invalid)
@@ -70,7 +71,7 @@ try:
         assert first.read_bytes()==before
         # The delivered project file restores the submitted generation snapshot,
         # even though the editor was changed while generation ran.
-        project_file=custom/'path_second/src-gen/path_second.amw.json'
+        project_file=custom/'path_second/AmwKit/path_second.amw.json'
         assert json.loads(project_file.read_text())==resolved
         with page.expect_file_chooser() as chooser:
             page.locator('#open').click()

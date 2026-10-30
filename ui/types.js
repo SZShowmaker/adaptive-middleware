@@ -59,14 +59,14 @@ function editType(original=null) {
  const enumerators=el('textarea');enumerators.dataset.field='enumerators';enumerators.placeholder='每行一个枚举成员，例如 Unknown、Vehicle（各占一行）';enumerators.value=(original?.enumerators??[]).join('\n');body.append(enumerators);
  function show(){members.hidden=add.hidden=kind.value!=='struct';enumerators.hidden=kind.value!=='enum';}
  kind.onchange=show;for(const f of original?.fields??[{id:1,name:'',type:'uint32'}])addField(f);show();
- if(original)body.append(el('p','修改会影响引用此类型的全部 App。已有版本的字段变化需同步更新收发双方；需要共存时请新建类型版本。','muted'));
+ body.append(el('p','同一项目中，每个类型 ID 只允许一个版本。版本用于协议追踪，生成的公开类型名不带版本后缀。修改结构或版本需同步更新引用和收发双方。','muted'));
  modal(original?'编辑消息类型':'新建消息类型',body,async()=>{
   const type={id:id.value.trim(),version:version.value.trim(),kind:kind.value};
   if(description.value)type.description=description.value;
   if(kind.value==='enum')type.enumerators=enumerators.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   else type.fields=rows.map(r=>{const f={id:Number(r.id.value),name:r.name.value.trim(),type:r.type.read()};if(r.unit.value)f.unit=r.unit.value;if(r.description.value)f.description=r.description.value;return f;});
   const library=clone(model.types),index=library.types.findIndex(t=>t.id===type.id&&t.version===type.version);
-  if(!original&&index>=0)throw Error('类型 ID 和版本已存在');
+  if(!original&&library.types.some(t=>t.id===type.id))throw Error('类型 ID 已存在：同一项目只允许一个版本');
   if(original){if(index<0)throw Error('类型已不存在');library.types[index]=type;}else library.types.push(type);
   await commitTypes(library,baseRevision);
  });

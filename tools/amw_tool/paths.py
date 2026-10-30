@@ -17,7 +17,7 @@ def project_paths(root, project_id, delivery_root=''):
     base = base.resolve()
     draft_base = (root/'out/editor').resolve()
     draft = draft_base/project_id
-    output = base/project_id/'src-gen'
+    output = base/project_id/'AmwKit'
     for path, parent in ((draft, draft_base), (output, base)):
         if path.resolve() != path:
             raise ModelError('project directory must not redirect through a symlink: '+str(path))

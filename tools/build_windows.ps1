@@ -1,5 +1,5 @@
 param(
-    [string]$GeneratedDir = "$PSScriptRoot/../out/delivery/demo/src-gen",
+    [string]$GeneratedDir = "$PSScriptRoot/../out/delivery/demo/AmwKit",
     [string]$BuildDir = "$PSScriptRoot/../out/build/windows",
     [switch]$Demo
 )

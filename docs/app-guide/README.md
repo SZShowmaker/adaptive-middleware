@@ -1,22 +1,22 @@
 # CM 应用开发手册
 
-适用中间件：Adaptive Middleware 0.2.x；手册修订：2.1（2026-10-14）。当前绑定为 Fast DDS 3.6.2.0，序列化依赖 Fast CDR 2.3.6，代码生成器为 Fast DDS-Gen 4.3.0。
+适用于 Adaptive Middleware 0.2.x 的完整 AmwKit。本手册原样随所有工程交付，不按 App 改写。先确认包的绑定与载荷模式，再使用对应示例；自定义工程的类名和成员以生成头文件为准。
 
-这是一份面向各 App 开发人员的通用手册，说明如何集成和调用 CM 通信接口。**内容不随工程名、App 名或每次生成而改写。** 中间件的公共接口、行为或接入方式变化时，由维护者统一修订；代码生成时仅原样附带这份手册。
+## 按接入顺序阅读
 
-## 从哪里开始
+1. [集成与三平台构建](INTEGRATION.md)：CMake、编译器、运行依赖和部署。
+2. [公共接口](API.md)：查找 App、选择实例、注册回调、启动和发布。
+3. 按模式阅读：[Fast DDS binary](BINARY.md)、[DDS QoS 影响](QOS.md)或 [SOME/IP](SOMEIP.md)。
+4. [运行语义](RUNTIME.md)：所有权、队列、线程、停止和可靠性。
+5. [应用排错](TROUBLESHOOTING.md)：定位构建、启动、匹配和运行问题。
 
-| 你现在要做什么 | 阅读位置 |
-|---|---|
-| 配置终端日志、指定 XML 路径、打印时间和测耗时 | [日志与时间工具](LOGGING.md)（要求中间件 0.1.1 及以上） |
-| 接入 SOME/IP、了解路由宿主与外部编码 | [SOME/IP 应用接入](SOMEIP.md) |
-| 查看应用的 QoS、默认值及修改流程 | [QoS 配置与运行行为](QOS.md) |
-| 拿到生成包，第一次链接到业务工程 | [接入与交付](INTEGRATION.md) |
-| 查类名、实例名、发布成员和订阅回调的对应规则 | [接口说明：找到自己的接口](API.md#1-找到自己的接口) |
-| 写启动、发布、订阅和退出逻辑 | [接口说明](API.md)及[固定示例](examples/CMakeLists.txt) |
-| 排查启动失败、没有数据、队列满或退出卡住 | [接入指南中的排错顺序](INTEGRATION.md#6-常见错误与下一步) |
+| 模式 | 应用对象 | 固定示例 |
+|---|---|---|
+| Fast DDS binary（默认） | `amw::cm::Bytes`，应用负责解析 | binary_demo 契约，`examples/binary.cpp` |
+| Fast DDS typed | 生成 DTO，无版本公开别名 | demo 契约，`examples/publisher.cpp`、`subscriber.cpp` |
+| vSomeIP | 生成 DTO，无版本公开别名 | demo 契约，同上；另有 `examples/logging.cpp` |
 
-建议先确认拿到的依赖和平台，再编译最小业务工程，最后按接口说明接入实际算法。
+Fast DDS 包不提供 AMW 日志/时间。vSomeIP 需要这些功能时阅读 [日志与时间工具](LOGGING.md)。三种模式共享生命周期和 CMake 入口，binary 与类型化接口不能直接互换。
 
 ## 这份手册与当前生成包怎样配合
 
@@ -25,14 +25,14 @@
 | 文件 | 用它查什么 |
 |---|---|
 | `generated/apps.hpp` | 本工程有哪些 App 类、发布成员和 `on_...` 回调注册函数。 |
-| `generated/types.hpp` | 本工程可直接使用的结构体、枚举、字段与 C++ 类型。 |
+| `generated/types.hpp` | binary 引入通用 Bytes；typed/vSomeIP 提供业务结构体、枚举。 |
 | `metadata/model.resolved.json` | 生成时的源配置快照（省略的 QoS 默认值见有效策略快照）：App、部署实例、字段说明/单位/边界、策略和网络配置。 |
 | `metadata/routes.json` | 各实例的端点键、DDS Topic 或 SOME/IP 标识、输入来源对应的消息路由及最终策略。 |
 | `metadata/someip-contract.json` | SOME/IP 外部接口标识和载荷布局（选择 vSomeIP 时）。 |
 | `metadata/qos.effective.json` | Fast DDS 的每个实例、端点的完整有效 QoS，以及默认值目录版本和警告。 |
 | `generation-manifest.json` | 依赖和工具版本、模型摘要、各文件摘要，包括随包手册与示例。 |
 
-**交付整个 src-gen 文件夹即可。** 公共运行库源码、三平台所选通信组件 SDK、构建入口和本手册均在包内，不再需要另行交付中间件安装包。应用只需准备匹配的 C++17 工具链与 CMake。
+**交付整个 AmwKit 文件夹即可。** 公共运行库源码、三平台所选通信组件 SDK、构建入口和本手册均在包内，不再需要另行交付中间件安装包。应用只需准备匹配的 C++17 工具链与 CMake。
 
 ## 先记住的使用约定
 
@@ -46,6 +46,8 @@
 ## 示例的适用范围
 
 [examples/publisher.cpp](examples/publisher.cpp) 和 [examples/subscriber.cpp](examples/subscriber.cpp) 是固定示例，使用中间件仓库自带的 **demo 契约**：`producer`、`consumer`、`demo.Frame`、`demo.Health`。它们不按生成包中的 App 自动变换名称，也不会自动加入业务构建。
+
+`examples/binary.cpp` 是 binary_demo 三 App 字节示例，构建方法见 [BINARY](BINARY.md)。
 
 如果拿到的是自定义契约，先按手册理解流程，再使用自己的类名、实例名、消息类型和端口名编写业务代码。示例中的字段值没有替你的业务定义坐标系、物理单位或算法语义。
 

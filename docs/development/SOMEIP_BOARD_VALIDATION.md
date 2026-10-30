@@ -1,10 +1,10 @@
 # SOME/IP：ARM64 板端到 Windows 验证
 
-这是待执行的实机验证步骤，不是上板通过记录。此次中间件 vSomeIP 接入已经完成本机、隔离 Linux 网络及 ARM64 交叉编译检查，但尚未在真实板端运行；build-kit 的独立库测试也不能替代生成 App 的实机验证。
+本指南用于验证生成 App 的 ARM64 板端发布、Windows 接收，分别检查 TCP、UDP 与重启恢复。已有证据范围见 [支持范围](../reference/SUPPORT.md)。独立 build-kit 的库验证不能代替这里的生成应用验证。
 
 ## 1. 前提与独立工程
 
-使用两台设备：ARM64 Linux 板端发布，Windows x64 接收。准备已配置的三平台 vSomeIP SDK、Python/jsonschema、CMake 3.22+、与板端 ABI 匹配的 GNU 9 工具链，以及 Windows MSVC 19 Release 工具链。先完成 [SOME/IP 配置](SOMEIP.md)。两端网卡已有可达的 IPv4 地址，允许 SD 组播和测试业务 TCP/UDP。不要替换业务程序或修改它的自启动配置。
+使用两台设备：ARM64 Linux 板端发布，Windows x64 接收。准备已配置的三平台 vSomeIP SDK、Python/jsonschema 生成环境、CMake 3.22+、与板端 ABI 匹配的 GNU 9 工具链，以及 Windows MSVC 19 Release 工具链。先完成 [SOME/IP 配置](../project-guide/SOMEIP.md)。两端网卡已有可达的 IPv4 地址，允许 SD 组播和测试业务 TCP/UDP。不要替换业务程序或修改它的自启动配置。
 
 下面在 Linux 的中间件仓库根目录执行。把两个地址替换为实际网卡地址；它们是输入参数，不会修改网卡。生成工程和运行日志都放入被 Git 忽略的 out/。第一次执行时目标目录必须不存在；再次测试可使用新目录，避免覆盖已有工程。
 
@@ -35,10 +35,10 @@ path.write_text(json.dumps(d, indent=2) + '\n')
 PY
 ./amw validate --project out/verification/someip-board/project/project.cm.json
 ./amw generate --project out/verification/someip-board/project/project.cm.json \
-  --output out/verification/someip-board/src-gen
+  --output out/verification/someip-board/AmwKit
 ```
 
-该工程只有两个实例，frame 走 TCP，health 走 UDP；数字标识继承公开示例。预期生成完整 src-gen，检查 `metadata/someip-contract.json` 及 `config/someip/camera_front.json`、`monitor.json` 中的地址与端口。配置嵌入生成代码，修改这些 JSON 副本不会改变运行行为；修改工程后应重新生成、重新编译两端。也可以在 GUI 中完成相同节点和实例配置。
+该工程只有两个实例，frame 走 TCP，health 走 UDP；数字标识继承公开示例。预期生成完整 AmwKit，检查 `metadata/someip-contract.json` 及 `config/someip/camera_front.json`、`monitor.json` 中的地址与端口。配置嵌入生成代码，修改这些 JSON 副本不会改变运行行为；修改工程后应重新生成、重新编译两端。也可以在 GUI 中完成相同节点和实例配置。
 
 ## 2. 编译与部署板端程序
 
@@ -47,8 +47,8 @@ PY
 ```bash
 export ARM_TOOLCHAIN_ROOT='/path/to/aarch64-toolchain'
 cmake -S examples/someip -B out/build/someip-board \
-  -DAMW_GENERATED_DIR="$PWD/out/verification/someip-board/src-gen" \
-  -DCMAKE_TOOLCHAIN_FILE="$PWD/out/verification/someip-board/src-gen/toolchains/aarch64-linux.cmake" \
+  -DAMW_GENERATED_DIR="$PWD/out/verification/someip-board/AmwKit" \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/out/verification/someip-board/AmwKit/toolchains/aarch64-linux.cmake" \
   -DAMW_TOOLCHAIN_ROOT="$ARM_TOOLCHAIN_ROOT" -DCMAKE_BUILD_TYPE=Release
 cmake --build out/build/someip-board --parallel 4
 cmake --install out/build/someip-board \
@@ -59,11 +59,11 @@ cmake --install out/build/someip-board \
 
 ## 3. 编译 Windows 接收程序
 
-将**同一份** src-gen 与仓库 `examples/` 目录复制到 Windows 测试目录，保留 examples/someip 与 examples/demo 的相对关系。下例假设工作目录为 `C:\amw-someip-test`，里面有 `src-gen/` 和 `examples/`。在 VS 2022 x64 Native Tools Command Prompt 中执行：
+将**同一份** AmwKit 与仓库 `examples/` 目录复制到 Windows 测试目录，保留 examples/someip 与 examples/demo 的相对关系。下例假设工作目录为 `C:\amw-someip-test`，里面有 `AmwKit/` 和 `examples/`。在 VS 2022 x64 Native Tools Command Prompt 中执行：
 
 ```bat
 cd /d C:\amw-someip-test
-cmake -S examples/someip -B build -G "Visual Studio 17 2022" -A x64 -DAMW_GENERATED_DIR="%CD%\src-gen"
+cmake -S examples/someip -B build -G "Visual Studio 17 2022" -A x64 -DAMW_GENERATED_DIR="%CD%\AmwKit"
 cmake --build build --config Release --parallel 4
 cmake --install build --config Release --prefix "%CD%\deploy"
 ```
@@ -104,4 +104,4 @@ echo %ERRORLEVEL%
 
 ## 5. 保存证据与恢复
 
-记录代码提交号、两端系统/编译器、生成包摘要、运行命令、退出码、收发计数和抓包结果。真实 IP、设备代号、工具链路径、原始日志和抓包保存在本地忽略目录，不提交 Git。结束测试程序，移除本次临时网络规则，恢复测试前状态；只在完成实机测试后更新 [验证记录](VALIDATION.md) 中的结论。
+记录代码提交号、两端系统/编译器、生成包摘要、运行命令、退出码、收发计数和抓包结果。真实 IP、设备代号、工具链路径、原始日志和抓包保存在本地忽略目录，不提交 Git。结束测试程序，移除本次临时网络规则，恢复测试前状态；只在完成实机测试后更新 [验证记录](../reference/SUPPORT.md) 中的结论。

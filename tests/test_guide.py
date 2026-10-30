@@ -48,7 +48,7 @@ class GuideTests(unittest.TestCase):
                                  (outputs[1] / entry).read_bytes())
 
     def test_handbook_manifest_protection_and_legacy_upgrade(self):
-        config = configuration(ROOT / 'config.local.json')
+        config = configuration()
         model = validate(self.bundle)
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / 'generated'

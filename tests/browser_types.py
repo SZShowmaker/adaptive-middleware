@@ -31,6 +31,28 @@ try:
             page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
         new_type('vehicle.Category','enum')
         page.locator('[data-field=enumerators]').fill('Unknown\nVehicle\nPedestrian');apply()
+        # Creating/importing a second version must not alter the model or undo history.
+        before_version=page.evaluate('JSON.stringify([model,history])')
+        new_type('vehicle.Category','enum')
+        page.locator('[data-field=type-version]').fill('2.0.0')
+        page.locator('[data-field=enumerators]').fill('Unknown')
+        messages=[]
+        page.once('dialog',lambda d:(messages.append(d.message),d.accept()))
+        page.locator('#apply').click()
+        page.wait_for_function("!document.getElementById('apply').disabled")
+        assert messages and '只允许一个版本' in messages[0]
+        assert page.evaluate('JSON.stringify([model,history])')==before_version
+        page.locator('#cancel').click()
+        imported={'format_version':1,'types':[{'id':'vehicle.Category','version':'2.0.0','kind':'enum','enumerators':['Unknown']}]}
+        page.locator('#file').set_input_files({'name':'second-version.json','mimeType':'application/json','buffer':json.dumps(imported).encode()})
+        page.locator('#dialog').wait_for(state='visible')
+        messages=[]
+        page.once('dialog',lambda d:(messages.append(d.message),d.accept()))
+        page.locator('#apply').click()
+        page.wait_for_function("!document.getElementById('apply').disabled")
+        assert messages and '只允许一个版本' in messages[0]
+        assert page.evaluate('JSON.stringify([model,history])')==before_version
+        page.locator('#cancel').click()
         new_type('vehicle.Object')
         row=page.locator('.type-field').first
         row.locator('[data-field=name]').fill('object_id')
@@ -77,10 +99,10 @@ try:
         apply()
         page.locator('#validate').click();page.wait_for_function("document.getElementById('status').textContent==='校验通过'")
         page.locator('#generate').click();page.wait_for_function("document.getElementById('status').textContent.startsWith('生成完成')",timeout=120000)
-        package=ROOT/'out/delivery/structured_project/src-gen'
+        package=ROOT/'out/delivery/structured_project/AmwKit'
         manifest=json.loads((package/'generation-manifest.json').read_text())
         assert len(manifest['platforms'])==3
-        assert (package/'runtime/src/log.cpp').is_file()
+        assert not (package/'runtime/src/log.cpp').exists()
         assert (package/'generated/apps.hpp').is_file()
         page.locator('#save').click();page.wait_for_function("document.getElementById('status').textContent==='草稿已保存'")
         (ROOT/'out/browser-types').mkdir(parents=True,exist_ok=True)

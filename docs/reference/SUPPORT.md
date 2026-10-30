@@ -1,0 +1,42 @@
+# 支持与验证范围
+
+本页记录当前能力边界和已有验证覆盖，不是逐次开发日志。测试的执行方式见 [维护验证指南](../development/TESTING.md)。已有环境证据不等于每个后续改动都在所有设备上重新测试。
+
+## 1. 产品支持范围
+
+| 项目 | 当前支持 | 限制 |
+|---|---|---|
+| 生成环境 | Linux Python 3.10+/jsonschema，GUI 与 CLI 共用逻辑，SDK 通过本地配置提供 | Windows 原生完整生成链尚未验收。 |
+| 交付目标 | Linux x64、ARM64 Linux、Windows x64，三平台 SDK 随包 | 工具链/ABI 必须匹配，不支持任意 Linux/编译器。 |
+| Fast DDS binary | 默认模式，Bytes、固定 BytesV1、XCDR1、UDP/普通 SHM | 无业务 DTO、TypeObject、XCDR2、Data-sharing；布局与解析归应用。 |
+| Fast DDS typed | DTO、Gen/IDL、类型转换、DDS QoS | typed 与 binary 不互通；Data-sharing 配置不等于实际路径已验证。 |
+| vSomeIP | 类型化 Event；输出可选 UDP/TCP；SD、节点与路由宿主配置 | 无 Method/Field、SOME/IP-TP；外部互通需一致载荷契约。 |
+| 类型命名 | 无版本公开别名；一个类型 ID 一个版本 | 别名稳定不保证 ABI 或线上协议兼容。 |
+| 配置与交付 | 默认值、覆盖、兼容性检查、完整包清单保护 | 无运行时网络/QoS 热加载；binary 仍需详细类型库。 |
+| 日志/时间 | vSomeIP 与独立构建提供终端日志/XML初始化 | Fast DDS 包不提供 AMW 日志/时间。 |
+| AUTOSAR | CM 职责参考，已有核心差距评估 | 非完整 AP 或 ara::com 符合实现，无符合率或认证结论。 |
+
+## 2. 验证覆盖与证据边界
+
+| 环境或功能 | 已有验证覆盖 | 不能据此推断 |
+|---|---|---|
+| 模型与生成 | Python 回归覆盖格式、单版本约束、别名冲突、QoS、绑定、SDK、生成保护、手册逐字节复制 | 所有任意业务配置均能编译或与外部程序互通。 |
+| 外部依赖配置 | 默认 config.local.json、显式覆盖、相对路径与缺失配置回归；外部 SDK 下的三平台生成、Linux 构建及 GUI 生成 | 任意发行版、工具链 ABI 或未配置 SDK 的环境可直接生成。 |
+| GUI | 工程保存/打开、生成路径、类型搜索/编辑、版本冲突拒绝、撤销重做、两种绑定及 binary 配置的浏览器验证 | 文档修改后自动重跑了全部浏览器测试。 |
+| Linux native | 外部 SDK 配置下 Fast DDS 5 项、vSomeIP 6 项 CTest；binary/typed/vSomeIP 手册示例编译 | CTest 通过本身证明跨机通信或 SHM 传输。 |
+| Fast DDS binary 网络 | Linux 与 Windows 三进程双向多消息、订阅重启；Linux 隔离网络 UDP-only | 新 binary 的 ARM 实机、跨设备长时间运行已验收。 |
+| ARM64 binary | Release 交叉编译；相同工具链与 strip 条件的体积对比 | 已上板运行或所有业务都达到相同比例的体积缩减。 |
+| 普通 SHM Transport | 类型化集成中有受控阻断 UDP 业务数据、同机仍收新帧的证据；板端持续接收与停止检查 | 当前 binary 或 Data-sharing 的实机路径已经证明。 |
+| vSomeIP 实机 | 生成 App 的 ARM64 → Windows TCP/UDP、消费者及完整重启，并有物理网卡抓包 | Windows → ARM 发布、所有拓扑、长期压力或路由宿主故障转移。 |
+| 无版本公开类型 | typed/vSomeIP 示例构建，嵌套枚举/数组/序列、版本更新后公开接口、固定编码回归 | 本命名改动已经在 Windows、ARM 和实际板端重新编译验收。 |
+
+## 3. 已知限制与排查入口
+
+- 某 WSL 宿主纯 UDP 回环的大消息未达；同一二进制在全新网络命名空间通过。宿主网络差异尚未定位，不能把隔离环境成功推广到任意宿主。
+- `matches()` 表示绑定的匹配状态，不是远端业务就绪、健康或实际传输路径证据。`/dev/shm` 文件存在只能说明共享内存资源被创建。
+- 发送成功只表示本地队列接纳；DDS Reliable/TCP 不保证业务执行、恰好一次、持久恢复或跨端点全序。
+- 每端点队列与线程有成本；无全项目规模性能上限、零拷贝、零分配或硬实时保证。
+- vSomeIP UDP 最大业务载荷 1392 字节，大载荷应选 TCP；同机 SDK IPC 收发不等于跨机 UDP/TCP 证据。
+- 原始日志、抓包和业务工程只保存在本地验证目录或业务仓库，不随中间件提交。需要新的设备结论时按验证指南重新执行并保存提交号和包摘要。
+
+构建或应用运行问题见 [应用排错](../app-guide/TROUBLESHOOTING.md)；模型和生成问题见 [配置排错](../project-guide/TROUBLESHOOTING.md)。

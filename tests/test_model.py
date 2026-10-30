@@ -55,7 +55,7 @@ class ModelTests(unittest.TestCase):
         app['id']='perception_frame'
         with self.assertRaisesRegex(ModelError,'member collision'):validate(self.bundle)
     def test_parallel_generation_has_private_preprocessor_output(self):
-        config=configuration(ROOT/'config.local.json')
+        config=configuration()
         other=copy.deepcopy(self.bundle)
         other['types']['types'][0]['fields'][0]['name']='different_id'
         models=[validate(self.bundle),validate(other)]
@@ -72,7 +72,7 @@ class ModelTests(unittest.TestCase):
             self.assertNotIn('object_id',second)
             for output in outputs:self.assertFalse((output/'.gen-tmp').exists())
     def test_generation_is_deterministic_and_failure_preserves_output(self):
-        c=configuration(ROOT/'config.local.json');model=validate(self.bundle)
+        c=configuration();model=validate(self.bundle)
         with tempfile.TemporaryDirectory(prefix='amw unicode 测试 ') as temp:
             output=Path(temp)/'generated';first=generate(model,output,c);second=generate(model,output,c)
             self.assertEqual(first,second)

@@ -1,0 +1,71 @@
+{
+  "format_version": 1,
+  "binding": "fastdds",
+  "fastdds": {
+    "payload_mode": "binary",
+    "max_payload_bytes": 1048576
+  },
+  "transport": {
+    "domain": 77,
+    "shared_memory": true,
+    "interface_address": "",
+    "peers": []
+  },
+  "policies": {
+    "state": {},
+    "command": {
+      "reliability": "reliable",
+      "overflow": "reject"
+    }
+  },
+  "instances": [
+    {
+      "id": "platform_instance",
+      "app": "platform",
+      "provides": {
+        "control": "control"
+      },
+      "requires": {
+        "perception": {
+          "instance": "worker_instance",
+          "provided": "output"
+        }
+      },
+      "policy": "state",
+      "event_policies": {
+        "control.command": "command",
+        "perception.ack": "command"
+      }
+    },
+    {
+      "id": "worker_instance",
+      "app": "worker",
+      "provides": {
+        "output": "perception"
+      },
+      "requires": {
+        "input": {
+          "instance": "platform_instance",
+          "provided": "control"
+        }
+      },
+      "policy": "state",
+      "event_policies": {
+        "output.ack": "command",
+        "input.command": "command"
+      }
+    },
+    {
+      "id": "observer_instance",
+      "app": "observer",
+      "provides": {},
+      "requires": {
+        "input": {
+          "instance": "worker_instance",
+          "provided": "output"
+        }
+      },
+      "policy": "state"
+    }
+  ]
+}

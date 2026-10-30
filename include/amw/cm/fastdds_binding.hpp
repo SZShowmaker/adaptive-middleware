@@ -16,6 +16,7 @@ struct TypeRegistration {
     std::function<Sample(const void *)> decode;
 };
 using TypeRegistry = std::unordered_map<std::string, TypeRegistration>;
+TypeRegistry binary_registry(size_t max_payload_bytes);
 // Private backend configuration; these DDS types never appear in apps.hpp or cm.hpp.
 struct QosConfig {
     eprosima::fastdds::dds::DomainParticipantQos participant;
