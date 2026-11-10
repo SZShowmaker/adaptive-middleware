@@ -17,7 +17,7 @@
 </g>
 <g id="clust3" class="cluster">
 <title>cluster_generate</title>
-<path fill="#f0fdfa" stroke="#99f6e4" d="M263,-385C263,-385 694,-385 694,-385 700,-385 706,-391 706,-397 706,-397 706,-770 706,-770 706,-776 700,-782 694,-782 694,-782 263,-782 263,-782 257,-782 251,-776 251,-770 251,-770 251,-397 251,-397 251,-391 257,-385 263,-385"/>
+<path fill="#f0fdfa" stroke="#99f6e4" d="M234,-385C234,-385 694,-385 694,-385 700,-385 706,-391 706,-397 706,-397 706,-770 706,-770 706,-776 700,-782 694,-782 694,-782 234,-782 234,-782 228,-782 222,-776 222,-770 222,-770 222,-397 222,-397 222,-391 228,-385 234,-385"/>
 </g>
 <!-- types -->
 <g id="node1" class="node">
@@ -98,18 +98,18 @@
 <!-- api -->
 <g id="node7" class="node">
 <title>api</title>
-<path fill="#ccfbf1" stroke="#14b8a6" stroke-width="1.2" d="M471,-568C471,-568 271,-568 271,-568 265,-568 259,-562 259,-556 259,-556 259,-497 259,-497 259,-491 265,-485 271,-485 271,-485 471,-485 471,-485 477,-485 483,-491 483,-497 483,-497 483,-556 483,-556 483,-562 477,-568 471,-568"/>
-<text text-anchor="middle" x="371" y="-549.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">生成 App 端点接口</text>
-<text text-anchor="middle" x="371" y="-536.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">generated/types.hpp</text>
-<text text-anchor="middle" x="371" y="-523.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">generated/apps.hpp + apps.cpp</text>
-<text text-anchor="middle" x="371" y="-510.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">binary：endpoints/ 按 App 编译</text>
-<text text-anchor="middle" x="371" y="-497.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">typed / vSomeIP：业务 DTO 和转换</text>
+<path fill="#ccfbf1" stroke="#14b8a6" stroke-width="1.2" d="M471.5,-568C471.5,-568 242.5,-568 242.5,-568 236.5,-568 230.5,-562 230.5,-556 230.5,-556 230.5,-497 230.5,-497 230.5,-491 236.5,-485 242.5,-485 242.5,-485 471.5,-485 471.5,-485 477.5,-485 483.5,-491 483.5,-497 483.5,-497 483.5,-556 483.5,-556 483.5,-562 477.5,-568 471.5,-568"/>
+<text text-anchor="middle" x="357" y="-549.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">生成 App 端点接口</text>
+<text text-anchor="middle" x="357" y="-536.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">generated/apps.hpp</text>
+<text text-anchor="middle" x="357" y="-523.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">binary：仅 endpoints/ 按 App 编译</text>
+<text text-anchor="middle" x="357" y="-510.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">typed / vSomeIP：types.hpp + apps.cpp</text>
+<text text-anchor="middle" x="357" y="-497.4" font-family="Noto Sans CJK SC" font-size="12.00" fill="#0f172a">业务 DTO 和编码 / 转换</text>
 </g>
 <!-- split&#45;&gt;api -->
 <g id="edge7" class="edge">
 <title>split&#45;&gt;api</title>
-<path fill="none" stroke="#64748b" stroke-width="1.4" d="M527.15,-737.97C503.24,-722.81 472,-703 472,-703 472,-703 428.1,-626.71 398.18,-574.73"/>
-<polygon fill="#64748b" stroke="#64748b" stroke-width="1.4" points="400.44,-573.4 394.43,-568.2 395.89,-576.01 400.44,-573.4"/>
+<path fill="none" stroke="#64748b" stroke-width="1.4" d="M527.15,-737.97C503.24,-722.81 472,-703 472,-703 472,-703 422.01,-626.71 387.95,-574.73"/>
+<polygon fill="#64748b" stroke="#64748b" stroke-width="1.4" points="389.98,-573.04 383.67,-568.2 385.59,-575.92 389.98,-573.04"/>
 </g>
 <!-- someip -->
 <g id="node11" class="node">
@@ -151,7 +151,7 @@
 <!-- api&#45;&gt;package -->
 <g id="edge11" class="edge">
 <title>api&#45;&gt;package</title>
-<path fill="none" stroke="#64748b" stroke-width="1.4" d="M400.79,-484.86C431.21,-443.37 474,-385 474,-385 474,-385 491.4,-374.68 512.83,-361.96"/>
+<path fill="none" stroke="#64748b" stroke-width="1.4" d="M390.84,-484.86C425.4,-443.37 474,-385 474,-385 474,-385 491.4,-374.68 512.83,-361.96"/>
 <polygon fill="#64748b" stroke="#64748b" stroke-width="1.4" points="514.17,-364.22 519.28,-358.14 511.49,-359.71 514.17,-364.22"/>
 </g>
 <!-- wire -->

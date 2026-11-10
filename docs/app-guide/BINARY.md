@@ -85,8 +85,21 @@ GUI → QoS 配置 → 全局设置中有载荷模式下拉框及消息字节上
 CM 队列预算独立设置，应覆盖单条完整消息及容器开销。
 每条输出保持独立 Topic、QoS、发送队列；每条输入有独立队列与回调线程，支持双向多消息通信。
 业务类型库保留为工程说明/引用信息，binary 下不生成其 C++ DTO、递归校验或序列化。
-`types.hpp` 引入通用 Bytes，`apps.hpp` 提供端点；每个 App 的实现放在
-`generated/endpoints/`，静态链接时未使用的 App 不被带入。
+`apps.hpp` 直接包含公共 `amw/cm/bytes.hpp` 并提供端点；每个 App 的实现和私有 QoS 放在
+`generated/endpoints/`，静态链接时未使用的 App 不被带入。binary 不生成根层的
+`apps.cpp`、`types.hpp`、`qos.hpp`；CMake 直接编译各 App 端点。
+
+```text
+generated/
+├── apps.hpp
+└── endpoints/
+    ├── <AppID>.cpp
+    └── <AppID>_qos.hpp
+```
+
+应用包含 `apps.hpp`、链接 `amw::app`。若应用自行枚举源文件，应使用实际端点文件；
+若直接包含生成的 `types.hpp`，binary 应改为包含 `apps.hpp` 或公共 `amw/cm/bytes.hpp`。
+重新生成会整体替换未手改的受控包，清除已不需要的文件；已有文件被手改时仍拒绝覆盖。
 
 固定 DDS 类型是 `amw::wire::BytesV1`，XCDR1 的无 key 字节序列。
 生成包 `metadata/binary-contract.json` 描述封装，业务字节保持原样。

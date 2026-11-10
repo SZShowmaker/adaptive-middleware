@@ -32,7 +32,7 @@ target_link_libraries(my_app PRIVATE amw::app)
 amw_deploy(my_app)
 ```
 
-`main.cpp` 由应用提供，通过 `apps.hpp` 使用本项目接口，vSomeIP 包还可包含 `amw/log/log.hpp`、`amw/time/time.hpp`。接口名称以 `generated/apps.hpp` 和 `generated/types.hpp` 为准；固定示例见本手册 `examples/`，仅对应 demo 契约。
+`main.cpp` 由应用提供，通过 `apps.hpp` 使用本项目接口，vSomeIP 包还可包含 `amw/log/log.hpp`、`amw/time/time.hpp`。接口名称以 `generated/apps.hpp` 为准，typed/vSomeIP 的业务类型见 `generated/types.hpp`；固定示例见本手册 `examples/`，仅对应 demo 契约。
 
 在 **my-app 根目录**构建 Linux x64：
 
@@ -51,7 +51,7 @@ vSomeIP 的默认日志模板被复制到程序旁的 `config/logging.xml`；已
 ```text
 AmwKit/
 ├── CMakeLists.txt             统一接入入口
-├── generated/                apps.hpp、types.hpp、apps.cpp；binary 有 endpoints/，typed 有 wire/
+├── generated/                apps.hpp；binary 仅另有 endpoints/，typed/vSomeIP 有 types.hpp、apps.cpp
 ├── runtime/                  CM 源码及公共头文件；vSomeIP 另含日志/时间
 ├── dependencies/             linux-x64、linux-arm64、windows-x64 SDK
 ├── cmake/                    公共构建和部署规则
@@ -137,7 +137,7 @@ Windows 使用对应 `.exe`，构建/安装加 `--config Release`；ARM 配置�
 | 编译器版本不匹配 | 查看 dependencies/对应平台/profile.cmake，选择匹配工具链，或由维护者重新提供 SDK。 |
 | 提示外部 DDS target 已存在 | 先接入 AmwKit，移除应用中重复查找的其他 DDS SDK，避免混用。 |
 | 找不到 apps.hpp | 链接 amw::app，不要自行拼 include/lib 路径。 |
-| 类/字段不存在 | 检查 generated/apps.hpp 和 types.hpp，固定示例不适用于所有工程。 |
+| 类/字段不存在 | 检查 generated/apps.hpp；types.hpp 仅适用于 typed/vSomeIP，固定示例不适用于所有工程。 |
 | 启动失败或 matches 为 0 | 检查回调、metadata/routes.json 中实例来源、Domain、网卡和防火墙。 |
 | 日志初始化失败 | 查看 Result.detail 和绝对配置路径，确认运行工作目录，或传入绝对 XML 路径。 |
 | 找不到 DLL/共享库 | 对应用调用 amw_deploy，并用 cmake --install 部署；同时核对系统运行库。 |

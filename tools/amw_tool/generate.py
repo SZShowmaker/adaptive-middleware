@@ -58,7 +58,7 @@ def emit_guide(root):
 将整个 AmwKit 文件夹交给每位 App 开发者。App 接口、CM 和三个平台所选通信组件的 SDK 均在包内。Fast DDS 包只提供通信；vSomeIP 保留日志/时间工具。
 接入步骤见 [通用开发手册](guide/README.md) 和 [集成指南](guide/INTEGRATION.md)。
 业务包含 apps.hpp，通过 amw::app 接入。Fast DDS 二进制接口见 guide/BINARY.md；vSomeIP 另提供 amw::log / amw::time。
-接口见 generated/apps.hpp 和 generated/types.hpp，实例/路由见 metadata/。
+接口见 generated/apps.hpp；仅 typed/vSomeIP 提供 generated/types.hpp。实例/路由见 metadata/。
 工具链由应用构建时选择，ARM 工具链路径可配置。无需另行安装中间件或通信组件 SDK。
 重新编辑工程：在配置工作台点击“打开工程”，选择本目录的 `<工程ID>.amw.json`。
 该文件包含本次生成使用的类型、App、连接、部署、网络及 QoS 配置，与 metadata/model.resolved.json 内容一致。
@@ -76,25 +76,33 @@ def emit_qos(model, root, only_app=None):
           '#include <fastdds/rtps/flowcontrol/FlowControllerDescriptor.hpp>', '#include <limits>', '#include <stdexcept>',
           'namespace amw_generated_qos {', 'namespace dds=eprosima::fastdds::dds;', 'namespace rtps=eprosima::fastdds::rtps;',
           'inline amw::cm::fastdds::QosConfig make(const std::string& instance) {', 'amw::cm::fastdds::QosConfig q;']
-    effective={}
-    for idx,(iid,instance) in enumerate(model['instances'].items()):
+    first=True
+    for iid,instance in model['instances'].items():
         if only_app and instance['app']!=only_app:continue
-        code.append(('if' if not effective else 'else if')+'(instance=='+qos.cpp_string(iid)+'){')
+        code.append(('if' if first else 'else if')+'(instance=='+qos.cpp_string(iid)+'){')
+        first=False
         groups=qos.instance_values(model['bundle']['deployment'],instance)
-        effective[iid]={'groups':groups,'endpoints':{}}
         for scope,values in groups.items():code.extend(qos.emit_values(scope,values,'q.'+scope))
         for route in routes(model,iid):
             key=route['key'];scope='writer' if route['direction']=='provides' else 'reader'
             code.extend(qos.emit_values('topic',route['topic_qos'],'q.topics['+qos.cpp_string(key)+']'))
             code.extend(qos.emit_values(scope,route['qos'],'q.'+scope+'s['+qos.cpp_string(key)+']'))
-            effective[iid]['endpoints'][key]={'scope':scope,'policy':route['policy_name'],'topic':route['topic_qos'],'effective':route['qos']}
         code.append('}')
     code.extend(['else throw std::invalid_argument("unknown QoS instance");','return q;','}','}'])
     path=root/('generated/endpoints/'+only_app+'_qos.hpp' if only_app else 'generated/qos.hpp')
     text='\n'.join(code)+'\n'
     if only_app:text=text.replace('namespace amw_generated_qos {','namespace amw_generated_qos_'+only_app+' {')
     write(path,text)
-    if only_app:return
+
+def emit_qos_metadata(model, root):
+    """Write effective policies without rendering any C++ configuration."""
+    from . import qos
+    effective={}
+    for iid,instance in model['instances'].items():
+        effective[iid]={'groups':qos.instance_values(model['bundle']['deployment'],instance),'endpoints':{}}
+        for route in routes(model,iid):
+            scope='writer' if route['direction']=='provides' else 'reader'
+            effective[iid]['endpoints'][route['key']]={'scope':scope,'policy':route['policy_name'],'topic':route['topic_qos'],'effective':route['qos']}
     write(root/'metadata/qos.effective.json',json.dumps({'version':qos.VERSION,'instances':effective,'warnings':model.get('warnings',[])},ensure_ascii=False,indent=2)+'\n')
 
 def emit(model,root):
@@ -184,7 +192,9 @@ def emit(model,root):
     if not is_someip:write(root/'metadata/messages.idl','\n'.join(wire)+'\n')
     write(root/'generated/types.hpp','\n'.join(dto)+'\n');write(root/'generated/apps.hpp','\n'.join(header)+'\n');write(root/'generated/apps.cpp','\n'.join(glue)+'\n')
     emit_guide(root)
-    if not is_someip:emit_qos(model,root)
+    if not is_someip:
+        emit_qos(model,root)
+        emit_qos_metadata(model,root)
     project_json=json.dumps(model['bundle'],ensure_ascii=False,indent=2)+'\n'
     write(root/(model['bundle']['project']['project_id']+'.amw.json'),project_json)
     write(root/'metadata/model.resolved.json',project_json)

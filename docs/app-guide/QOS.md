@@ -13,7 +13,7 @@ binary 模式的特定约束和默认值见 [二进制接入](BINARY.md)：普�
 | `metadata/qos.effective.json` | 查看默认值目录版本、每个实例与消息端点的最终 QoS、使用的策略名及警告。 |
 | `metadata/model.resolved.json` | 生成时的源模型快照，保留显式覆盖；省略字段的有效值看 qos.effective.json。 |
 | `metadata/routes.json` | 查端点键、Topic、模板和最终消息策略。 |
-| `generated/qos.hpp` | 生成实现使用的私有 DDS 配置，不是应用公共接口。 |
+| `generated/endpoints/*_qos.hpp`（binary）或 `generated/qos.hpp`（typed） | 生成实现使用的私有 DDS 配置，不是应用公共接口。 |
 | `generation-manifest.json` | 文件摘要和 `qos_defaults_version`，用于核对交付版本。 |
 
 以上路径均相对于 AmwKit 根目录。元数据文件用于查看，不是运行时配置文件；不要手改生成目录。

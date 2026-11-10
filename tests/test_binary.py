@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -42,11 +44,47 @@ class BinaryTests(unittest.TestCase):
             self.assertEqual(manifest['payload_mode'],'binary')
             self.assertNotIn('generator_sha256',manifest)
             self.assertFalse((output/'generated/wire').exists())
-            self.assertNotIn('example_Payload',(output/'generated/types.hpp').read_text())
+            for name in ('types.hpp','apps.cpp','qos.hpp'):
+                self.assertFalse((output/'generated'/name).exists())
+                self.assertNotIn('generated/'+name,manifest['files'])
+            self.assertIn('#include <amw/cm/bytes.hpp>',(output/'generated/apps.hpp').read_text())
             self.assertIn('BinaryPublisher',(output/'generated/apps.hpp').read_text())
             self.assertEqual(len(list((output/'generated/endpoints').glob('*.cpp'))),3)
             for forbidden in ('runtime/src/log.cpp','runtime/src/time.cpp','config/logging.xml'):
                 self.assertNotIn(forbidden,manifest['files'])
             self.assertIn('binary_registry',(output/'generated/endpoints/platform.cpp').read_text())
+
+    def test_package_upgrade_and_mode_switch_remove_obsolete_files(self):
+        config=configuration()
+        model=validate(self.bundle)
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)/'AmwKit'
+            manifest=generate(model,output,config)
+            # Simulate a clean package from the layout with placeholder entry files.
+            placeholders={
+                'apps.cpp':'// Endpoint implementations are compiled separately from endpoints/.\n',
+                'qos.hpp':'// Private per-App QoS definitions are in endpoints/*_qos.hpp.\n',
+                'types.hpp':'#pragma once\n#include <amw/cm/bytes.hpp>\n',
+            }
+            for name,content in placeholders.items():
+                (output/'generated'/name).write_text(content)
+                manifest['files']['generated/'+name]=hashlib.sha256(content.encode()).hexdigest()
+            (output/'generation-manifest.json').write_text(json.dumps(manifest))
+            edited=output/'generated/apps.cpp'
+            edited.write_text('// application customization\n')
+            with self.assertRaisesRegex(ModelError,'was edited: generated/apps.cpp'):
+                generate(model,output,config)
+            self.assertEqual(edited.read_text(),'// application customization\n')
+            edited.write_text(placeholders['apps.cpp'])
+            generate(model,output,config)
+            for name in placeholders:self.assertFalse((output/'generated'/name).exists())
+            typed=load_project(ROOT/'examples/demo/project.cm.json')
+            generate(typed,output,config)
+            for name in placeholders:self.assertTrue((output/'generated'/name).is_file())
+            manifest=generate(model,output,config)
+            for name in placeholders:
+                self.assertFalse((output/'generated'/name).exists())
+                self.assertNotIn('generated/'+name,manifest['files'])
+            self.assertFalse((output/'generated/wire').exists())
 
 if __name__=='__main__':unittest.main()

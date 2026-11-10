@@ -19,7 +19,7 @@
 
 1. [应用手册入口](app-guide/README.md)：确认组件、载荷模式、接口位置和示例适用范围。
 2. [集成与三平台构建](app-guide/INTEGRATION.md)：完整 CMake、工具链与部署步骤。
-3. [应用接口](app-guide/API.md)：实例、发布、回调、Result、指标；binary 另读 [字节契约](app-guide/BINARY.md)，vSomeIP 另读 [路由与载荷约定](app-guide/SOMEIP.md)。
+3. [应用接口](app-guide/API.md)：实例、发布、回调、Result、指标；binary 另读 [binary 目录与字节契约](app-guide/BINARY.md)，vSomeIP 另读 [路由与载荷约定](app-guide/SOMEIP.md)。
 4. [运行语义](app-guide/RUNTIME.md)：线程、队列、启停、所有权与可靠性边界。
 5. [应用排错](app-guide/TROUBLESHOOTING.md)：从编译、启动、匹配到收发及停止定位。
 

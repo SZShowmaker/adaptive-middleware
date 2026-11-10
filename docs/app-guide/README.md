@@ -25,7 +25,7 @@ Fast DDS 包不提供 AMW 日志/时间。vSomeIP 需要这些功能时阅读 [�
 | 文件 | 用它查什么 |
 |---|---|
 | `generated/apps.hpp` | 本工程有哪些 App 类、发布成员和 `on_...` 回调注册函数。 |
-| `generated/types.hpp` | binary 引入通用 Bytes；typed/vSomeIP 提供业务结构体、枚举。 |
+| `generated/types.hpp` | 仅 typed/vSomeIP 提供业务结构体、枚举；binary 的 apps.hpp 直接引入公共 Bytes。 |
 | `metadata/model.resolved.json` | 生成时的源配置快照（省略的 QoS 默认值见有效策略快照）：App、部署实例、字段说明/单位/边界、策略和网络配置。 |
 | `metadata/routes.json` | 各实例的端点键、DDS Topic 或 SOME/IP 标识、输入来源对应的消息路由及最终策略。 |
 | `metadata/someip-contract.json` | SOME/IP 外部接口标识和载荷布局（选择 vSomeIP 时）。 |

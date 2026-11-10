@@ -12,7 +12,7 @@
 
 工程统一选择 Fast DDS 或 vSomeIP。公共 CM 的队列、线程、启停、Result 和指标与绑定分离；当前是静态发布订阅，无 Method/Field、动态服务选择或完整 ara::com 接口。
 
-- **Fast DDS 默认 binary**：公共 `Bytes/BinaryPublisher`，固定 `amw::wire::BytesV1` 类型；各 App 端点实现独立编译。业务 JSON 类型仍需定义和校验，但不生成业务 DTO/IDL/TypeObject/递归转换。应用负责布局、解析和业务协议。
+- **Fast DDS 默认 binary**：公共 `Bytes/BinaryPublisher`，固定 `amw::wire::BytesV1` 类型；各 App 端点实现独立编译；binary 只生成 apps.hpp 和 endpoints/，不保留 apps.cpp/types.hpp/qos.hpp 占位文件。有效 QoS 快照独立输出，不为生成元数据渲染多余 C++。业务 JSON 类型仍需定义和校验，但不生成业务 DTO/IDL/TypeObject/递归转换。应用负责布局、解析和业务协议。
 - binary 默认载荷上限 1MiB，允许 1～16MiB；队列按容器及 capacity 计费。仅 XCDR1，支持 UDP/普通 SHM，不支持 Data-sharing 或强制类型验证；Reliable 端点要求 `overflow=reject`。
 - **Fast DDS typed 显式选择**：生成 DTO、IDL 和转换，调用 Gen。仓库默认 CLI demo 明确为 typed，不代表新工程默认也是 typed。
 - **vSomeIP 使用类型化接口**：输出独立选择 UDP/TCP；节点、SD、数字标识和载荷契约独立于 DDS QoS。外部互通需遵守明确的编码约定；同机 IPC 不证明跨机网络协议。
@@ -36,10 +36,10 @@
 
 ## 验证与未决边界
 
-公共外部 SDK 工作流通过 64 项 Python 回归、Fast DDS 5 项与 vSomeIP 6 项 CTest、三种模式的手册示例构建；GUI 路径、分组/类型命名和 binary 配置/实际生成通过浏览器验证，Linux 隔离网络完成 binary 三进程双向通信与订阅重启。binary 有 Linux/Windows 多进程及 ARM 交叉编译证据，当前 binary 未完成 ARM 实机验收。vSomeIP 有 ARM → Windows TCP/UDP 及重启实测；类型化 Fast DDS 有受控 SHM 和板端停止验证。这些证据不能互相替代。
+公共外部 SDK 工作流通过 65 项 Python 回归、Fast DDS 5 项与 vSomeIP 6 项 CTest、三种模式的手册示例构建；GUI 路径、分组/类型命名和 binary 配置/实际生成通过浏览器验证，Linux 隔离网络完成 binary 三进程双向通信与订阅重启。binary 有 Linux/Windows 多进程及 ARM 交叉编译证据，当前 binary 未完成 ARM 实机验收。vSomeIP 有 ARM → Windows TCP/UDP 及重启实测；类型化 Fast DDS 有受控 SHM 和板端停止验证。这些证据不能互相替代。
 
 无版本命名已验证 typed/vSomeIP native 构建、固定编码与 GUI 单版本冲突行为；没有由此推断 Windows/ARM/板端重验。宿主 WSL UDP-only 大消息差异尚未定位；隔离网络已通过。当前无 Data-sharing 实际路径或完整 AP 符合性证明。
 
-公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
+公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。binary 目录精简验证包含受控包重新生成、手改拒绝和模式切换；native 三种模式手册编译、binary 隔离网络收发与订阅重启通过。端点代码和有效 QoS/路由与精简前保持一致，Windows/ARM/板端未因此重验。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
 
 候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。

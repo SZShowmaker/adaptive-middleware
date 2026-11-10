@@ -4,10 +4,10 @@ from .fastdds import settings
 from .model import routes, ModelError
 
 def emit(model, root):
-    from .generate import write, emit_qos, emit_guide
+    from .generate import write, emit_qos, emit_qos_metadata, emit_guide
     dep = model['bundle']['deployment']; transport = dep['transport']
     limit = settings(dep)['max_payload_bytes']
-    header = ['#pragma once', '#include "types.hpp"', '#include <stdexcept>',
+    header = ['#pragma once', '#include <amw/cm/bytes.hpp>', '#include <stdexcept>',
               'namespace amw_generated {', f'inline constexpr uint32_t domain_id = {transport["domain"]};',
               f'inline constexpr size_t max_payload_bytes = {limit};']
     for aid, app in model['apps'].items():
@@ -57,11 +57,8 @@ def emit(model, root):
         header.append('};'); code.append('}')
         write(root/f'generated/endpoints/{aid}.cpp','\n'.join(code)+'\n')
     header.append('}')
-    write(root/'generated/types.hpp','#pragma once\n// Business layouts belong to the application.\n#include <amw/cm/bytes.hpp>\n')
     write(root/'generated/apps.hpp','\n'.join(header)+'\n')
-    write(root/'generated/apps.cpp','// Endpoint implementations are compiled separately from endpoints/.\n')
-    emit_qos(model,root)
-    write(root/'generated/qos.hpp','// Private per-App QoS definitions are in endpoints/*_qos.hpp.\n')
+    emit_qos_metadata(model,root)
     emit_guide(root)
     content=json.dumps(model['bundle'],ensure_ascii=False,indent=2)+'\n'
     write(root/(model['bundle']['project']['project_id']+'.amw.json'),content)

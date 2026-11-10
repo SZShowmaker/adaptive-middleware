@@ -25,7 +25,7 @@ digraph Generation {
     idl [label="Fast DDS typed 路径：生成 IDL\nmetadata/messages.idl"];
     gen [label="官方 Fast DDS-Gen 4.3.0\n开发机运行 JAR，使用 JDK 17", fillcolor="#FEF3C7", color="#FBBF24"];
     wire [label="DDS 通信代码\ngenerated/wire/*\nDDS 类型、序列化、TypeSupport"];
-    api [label="生成 App 端点接口\ngenerated/types.hpp\ngenerated/apps.hpp + apps.cpp\nbinary：endpoints/ 按 App 编译\ntyped / vSomeIP：业务 DTO 和转换", fillcolor="#CCFBF1", color="#14B8A6"];
+    api [label="生成 App 端点接口\ngenerated/apps.hpp\nbinary：仅 endpoints/ 按 App 编译\ntyped / vSomeIP：types.hpp + apps.cpp\n业务 DTO 和编码 / 转换", fillcolor="#CCFBF1", color="#14B8A6"];
     {rank=same; gen; api;}
     idl -> gen -> wire;
   }

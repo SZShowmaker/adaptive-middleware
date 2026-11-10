@@ -35,7 +35,7 @@ using demo_Frame = demo_Frame_v1_0_0; // 由生成器维护，应用不手改
 
 App ID 和部署实例 ID 不同。一个 App 类可对应多个实例，实例决定实际路由来源；构造时不能传入别的 App 的实例。App 构造完成只建立本地端点配置，还需要调用 start。
 
-`apps.hpp` 是精确接口声明；`metadata/model.resolved.json` 的 `deployment.instances` 用于查实例属于哪个 App；`metadata/routes.json` 顶层按实例列出端点及策略。当前不会读取这些 JSON 文件来动态创建端点，配置已固化到生成实现（binary 为 `endpoints/`，typed/vSomeIP 为 `apps.cpp`；DDS 另有私有 `qos.hpp`）；完整有效值见 `metadata/qos.effective.json` 和 [QoS 说明](QOS.md)。
+`apps.hpp` 是精确接口声明；`metadata/model.resolved.json` 的 `deployment.instances` 用于查实例属于哪个 App；`metadata/routes.json` 顶层按实例列出端点及策略。当前不会读取这些 JSON 文件来动态创建端点，配置已固化到生成实现（binary 为 `endpoints/`，typed/vSomeIP 为 `apps.cpp`；DDS 的私有 QoS：binary 在 `endpoints/*_qos.hpp`，typed 在 `qos.hpp`）；完整有效值见 `metadata/qos.effective.json` 和 [QoS 说明](QOS.md)。
 
 ### 启动时选择本机网络
 

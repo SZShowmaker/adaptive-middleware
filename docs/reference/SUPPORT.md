@@ -8,7 +8,7 @@
 |---|---|---|
 | 生成环境 | Linux Python 3.10+/jsonschema，GUI 与 CLI 共用逻辑，SDK 通过本地配置提供 | Windows 原生完整生成链尚未验收。 |
 | 交付目标 | Linux x64、ARM64 Linux、Windows x64，三平台 SDK 随包 | 工具链/ABI 必须匹配，不支持任意 Linux/编译器。 |
-| Fast DDS binary | 默认模式，Bytes、固定 BytesV1、XCDR1、UDP/普通 SHM | 无业务 DTO、TypeObject、XCDR2、Data-sharing；布局与解析归应用。 |
+| Fast DDS binary | 默认模式，按 App 生成端点/QoS，无占位入口文件；Bytes、固定 BytesV1、XCDR1、UDP/普通 SHM | 无业务 DTO、TypeObject、XCDR2、Data-sharing；布局与解析归应用。 |
 | Fast DDS typed | DTO、Gen/IDL、类型转换、DDS QoS | typed 与 binary 不互通；Data-sharing 配置不等于实际路径已验证。 |
 | vSomeIP | 类型化 Event；输出可选 UDP/TCP；SD、节点与路由宿主配置 | 无 Method/Field、SOME/IP-TP；外部互通需一致载荷契约。 |
 | 类型命名 | 无版本公开别名；一个类型 ID 一个版本 | 别名稳定不保证 ABI 或线上协议兼容。 |
@@ -20,7 +20,7 @@
 
 | 环境或功能 | 已有验证覆盖 | 不能据此推断 |
 |---|---|---|
-| 模型与生成 | Python 回归覆盖格式、单版本约束、别名冲突、QoS、绑定、SDK、生成保护、手册逐字节复制 | 所有任意业务配置均能编译或与外部程序互通。 |
+| 模型与生成 | Python 回归覆盖格式、单版本约束、别名冲突、QoS、绑定、SDK、生成保护、手册逐字节复制，以及占位文件清理、手改拒绝与 binary/typed 切换 | 所有任意业务配置均能编译或与外部程序互通。 |
 | 外部依赖配置 | 默认 config.local.json、显式覆盖、相对路径与缺失配置回归；外部 SDK 下的三平台生成、Linux 构建及 GUI 生成 | 任意发行版、工具链 ABI 或未配置 SDK 的环境可直接生成。 |
 | GUI | 工程保存/打开、生成路径、类型搜索/编辑、版本冲突拒绝、撤销重做、两种绑定及 binary 配置的浏览器验证 | 文档修改后自动重跑了全部浏览器测试。 |
 | Linux native | 外部 SDK 配置下 Fast DDS 5 项、vSomeIP 6 项 CTest；binary/typed/vSomeIP 手册示例编译 | CTest 通过本身证明跨机通信或 SHM 传输。 |
