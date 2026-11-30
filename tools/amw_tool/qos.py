@@ -173,9 +173,28 @@ def defaults(scope):
 def scoped_schema(scopes):
     return {'type': 'object', 'properties': {s: {'type': 'object', 'properties': {f['key']: f['schema'] for f in fields_for(s)}, 'additionalProperties': False} for s in scopes}, 'additionalProperties': False}
 
+# Declarative legacy projection is also sent to the editor; no second table in JS.
+LEGACY_QOS = {
+    'reliability.kind': {'source':'reliability'},
+    'durability.kind': {'source':'durability'},
+    'history.depth': {'source':'history_depth'},
+    'reliability.max_blocking_time': {'source':'max_blocking_ms','transform':'milliseconds'},
+    'resource_limits.max_samples': {'source':'history_depth'},
+    'resource_limits.max_instances': {'value':1},
+    'resource_limits.max_samples_per_instance': {'source':'history_depth'},
+    'resource_limits.allocated_samples': {'source':'history_depth'},
+}
+BINARY_DEFAULTS = {'endpoint.history_memory_policy':'dynamic_reusable'}
+
 def catalogue():
-    return dict(version=VERSION, scopes=SCOPES, fields=[{k:v for k,v in f.items() if k not in ('cpp', 'namespace', 'choices')} for f in FIELDS],
-                unavailable=UNAVAILABLE, legacy_defaults=LEGACY)
+    from pathlib import Path
+    from .fastdds import SCHEMA, settings
+    transport=json.loads((Path(__file__).resolve().parents[2]/'schemas/bundle.schema.json').read_text())['definitions']['transport']
+    return dict(version=VERSION, scopes=SCOPES,
+                fields=[{k:v for k,v in f.items() if k not in ('cpp', 'namespace', 'choices')} for f in FIELDS],
+                unavailable=UNAVAILABLE, legacy_defaults=LEGACY, legacy_projection=LEGACY_QOS,
+                binary_defaults=BINARY_DEFAULTS, fastdds_schema=SCHEMA,
+                fastdds_defaults=settings({}), transport_schema=transport)
 
 def resolve_policy(policy):
     return dict(copy.deepcopy(LEGACY), **copy.deepcopy(policy))
@@ -184,16 +203,21 @@ def effective(scope, overrides=None, policy=None):
     result = defaults(scope)
     if policy is not None:
         p = resolve_policy(policy)
-        result.update({'reliability.kind': p['reliability'], 'durability.kind': p['durability'],
-                       'history.depth': p['history_depth'], 'reliability.max_blocking_time': ms(p['max_blocking_ms']),
-                       'resource_limits.max_samples': p['history_depth'], 'resource_limits.max_instances': 1,
-                       'resource_limits.max_samples_per_instance': p['history_depth'], 'resource_limits.allocated_samples': p['history_depth']})
-        result.update(p.get('dds', {}).get('topic', {}))
-        # Only Topic policies applicable to this endpoint are inherited.
-        result = {k:v for k,v in result.items() if k in defaults(scope)}
-        result.update(p.get('dds', {}).get(scope, {}))
-    if overrides:
-        result.update(overrides)
+        for key, rule in LEGACY_QOS.items():
+            if key not in result:continue
+            value=p[rule['source']] if 'source' in rule else rule['value']
+            result[key]=ms(value) if rule.get('transform')=='milliseconds' else value
+        result.update({k:v for k,v in p.get('dds',{}).get('topic',{}).items() if k in result})
+        result.update(p.get('dds',{}).get(scope,{}))
+    if overrides:result.update(overrides)
+    return result
+
+def endpoint_effective(scope, deployment, policy):
+    from .fastdds import binary
+    result=effective(scope,policy=policy)
+    if binary(deployment):
+        for key,value in BINARY_DEFAULTS.items():
+            if key in result and key not in policy.get('dds',{}).get(scope,{}):result[key]=value
     return result
 
 def duration_ns(value):

@@ -66,7 +66,24 @@
               "const": "sequence"
             },
             "element": {
-              "$ref": "#/definitions/descriptor"
+              "allOf": [
+                {
+                  "$ref": "#/definitions/descriptor"
+                },
+                {
+                  "not": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "array"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  }
+                }
+              ]
             },
             "max_length": {
               "type": "integer",
@@ -408,7 +425,10 @@
         },
         "project_id": {
           "type": "string",
-          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+          "not": {
+            "pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])$"
+          }
         },
         "service_interfaces": {
           "type": "array",

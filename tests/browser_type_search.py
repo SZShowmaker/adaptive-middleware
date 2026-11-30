@@ -87,7 +87,8 @@ try:
         page.locator('#cancel').click()
         page.locator('#save').click()
         page.wait_for_function("document.getElementById('status').textContent === '草稿已保存'")
-        saved=json.loads((ROOT/'out/editor/sample_type_search/types.cmtypes.json').read_text())
+        entry=ROOT/'out/editor/sample_type_search/project.cm.json'
+        saved=json.loads((entry.parent/json.loads(entry.read_text())['type_files'][0]).read_text())
         assert saved == state['types']
 
         # Ambiguous short names/versions, sequence paths, enum exclusion and

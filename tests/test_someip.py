@@ -100,7 +100,7 @@ class SomeipDeliveryTest(unittest.TestCase):
             self.assertEqual(set(profiles(config,'vsomeip')),{'linux-x64','linux-arm64','windows-x64'})
             self.assertFalse(any('fastdds' in str(p) for p in (out/'dependencies').rglob('*')))
             self.assertIn('guide/SOMEIP.md',manifest['files'])
-            self.assertEqual(json.loads((out/'demo.amw.json').read_text()),model['bundle'])
+            self.assertEqual(json.loads((out/'someip_demo.amw.json').read_text()),model['bundle'])
             dds=Path(temp)/'dds';emit(load_project(ROOT/'examples/demo/project.cm.json'),dds)
             self.assertEqual((out/'generated/apps.hpp').read_bytes(),(dds/'generated/apps.hpp').read_bytes())
             self.assertEqual((out/'generated/types.hpp').read_bytes(),(dds/'generated/types.hpp').read_bytes())

@@ -6,7 +6,7 @@
   "deployment_file": "deployment.json",
   "model": {
     "format_version": 1,
-    "project_id": "demo",
+    "project_id": "someip_demo",
     "service_interfaces": [
       {
         "id": "demo.Perception",

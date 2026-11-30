@@ -1,4 +1,5 @@
 """Endpoint-only generation for the common opaque Fast DDS envelope."""
+from .jsonutil import dumps
 import json
 from .fastdds import settings
 from .model import routes, ModelError
@@ -22,19 +23,19 @@ def emit(model, root):
                 'amw::cm::BindingFactory binding(const std::string& instance, amw::cm::NetworkOptions network) {',
                 'return [instance,network]{ amw::cm::TransportConfig c;',
                 f'c.domain={transport["domain"]}; c.shared_memory={str(transport["shared_memory"]).lower()};',
-                f'c.interface_address={json.dumps(transport["interface_address"])};',
-                *[f'c.peers.push_back({json.dumps(p)});' for p in transport['peers']],
+                f'c.interface_address={dumps(transport["interface_address"])};',
+                *[f'c.peers.push_back({dumps(p)});' for p in transport['peers']],
                 'c=amw::cm::apply_network_options(std::move(c),network);',
                 f'return amw::cm::fastdds::create(c,amw::cm::fastdds::binary_registry({limit}),amw_generated_qos_{aid}::make(instance));',
                 '}; } }',
                 f'{aid}::{aid}(const std::string& instance, amw::cm::NetworkOptions network):runtime(binding(instance,std::move(network))) {{']
         header.append(f'class {aid} {{ public: explicit {aid}(const std::string& instance, amw::cm::NetworkOptions network = {{}}); amw::cm::Runtime runtime;')
         for index, iid in enumerate(instances):
-            code.append(('if' if index==0 else 'else if')+f'(instance=={json.dumps(iid)}){{')
+            code.append(('if' if index==0 else 'else if')+f'(instance=={dumps(iid)}){{')
             for route in routes(model,iid):
                 field=route['key'].replace('.','_'); policy=route['policy']
-                code.extend(['{ amw::cm::Event e;', f'e.key={json.dumps(route["key"])};',
-                             f'e.topic={json.dumps(route["topic"])};', f'amw::cm::configure_binary_event(e,{limit});'])
+                code.extend(['{ amw::cm::Event e;', f'e.key={dumps(route["key"])};',
+                             f'e.topic={dumps(route["topic"])};', f'amw::cm::configure_binary_event(e,{limit});'])
                 for key in ('queue_samples','queue_bytes','history_depth','max_blocking_ms'):
                     code.append(f'e.policy.{key}={policy[key]};')
                 code.append(f'e.policy.discard_oldest={str(policy["overflow"]=="discard_oldest").lower()};')
@@ -60,11 +61,11 @@ def emit(model, root):
     write(root/'generated/apps.hpp','\n'.join(header)+'\n')
     emit_qos_metadata(model,root)
     emit_guide(root)
-    content=json.dumps(model['bundle'],ensure_ascii=False,indent=2)+'\n'
+    content=dumps(model['bundle'],ensure_ascii=False,indent=2)+'\n'
     write(root/(model['bundle']['project']['project_id']+'.amw.json'),content)
     write(root/'metadata/model.resolved.json',content)
-    write(root/'metadata/routes.json',json.dumps({iid:routes(model,iid) for iid in model['instances']},ensure_ascii=False,indent=2)+'\n')
-    write(root/'metadata/binary-contract.json',json.dumps({
+    write(root/'metadata/routes.json',dumps({iid:routes(model,iid) for iid in model['instances']},ensure_ascii=False,indent=2)+'\n')
+    write(root/'metadata/binary-contract.json',dumps({
         'wire_type':'amw::wire::BytesV1', 'representation':'xcdr1',
         'idl':'module amw { module wire { @final struct BytesV1 { sequence<octet> data; }; }; };',
         'max_payload_bytes':limit, 'business_layout':'application-owned',

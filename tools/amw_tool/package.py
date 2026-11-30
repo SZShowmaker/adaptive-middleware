@@ -1,4 +1,5 @@
 """Assemble the relocatable, three-platform application delivery from maintained sources."""
+from .versions import FASTDDS, FASTCDR, VSOMEIP
 import hashlib
 import os
 from pathlib import Path
@@ -51,7 +52,7 @@ def profiles(config, binding="fastdds"):
     key = "vsomeip_delivery_sdks" if binding == "vsomeip" else "delivery_sdks"
     entries = config.get(key)
     if not isinstance(entries, dict) or set(entries) != set(PLATFORMS):
-        raise ModelError(f'config.local.json: {key} must contain linux-x64, linux-arm64 and windows-x64; see config.example.json')
+        raise ModelError(f'SDK configuration (config.local.json or explicit --config): {key} must contain linux-x64, linux-arm64 and windows-x64')
     result = {}
     for platform in PLATFORMS:
         entry = entries[platform]
@@ -64,8 +65,8 @@ def profiles(config, binding="fastdds"):
             raise ModelError(platform + ': compiler does not match platform')
         if binding == 'vsomeip':
             version = prefix / 'lib/cmake/vsomeip3/vsomeip3ConfigVersion.cmake'
-            if not version.is_file() or '3.6.4' not in version.read_text():
-                raise ModelError(platform + ': vSomeIP 3.6.4 SDK required')
+            if not version.is_file() or VSOMEIP not in version.read_text():
+                raise ModelError(platform + ': vSomeIP '+VSOMEIP+' SDK required')
             for component in ('vsomeip3', 'vsomeip3-cfg', 'vsomeip3-sd', 'vsomeip3-e2e'):
                 library = prefix / (('bin/' + component + '.dll') if platform == 'windows-x64' else ('lib/lib' + component + '.so'))
                 if not library.is_file() or binary_machine(library) != platform:
@@ -74,8 +75,8 @@ def profiles(config, binding="fastdds"):
                 if not (prefix / 'licenses' / license_file).is_file():
                     raise ModelError(platform + ': missing license ' + license_file)
         else:
-            for relative, version in [('share/fastdds/cmake/fastdds-config.cmake', '3.6.2.0'),
-                                      ('lib/cmake/fastcdr/fastcdr-config.cmake', '2.3.6')]:
+            for relative, version in [('share/fastdds/cmake/fastdds-config.cmake', FASTDDS),
+                                      ('lib/cmake/fastcdr/fastcdr-config.cmake', FASTCDR)]:
                 source = prefix / relative
                 if not source.is_file() or version not in source.read_text(encoding='utf-8'):
                     raise ModelError(f'{platform}: missing/wrong-version SDK {relative}; expected {version}')
@@ -113,6 +114,8 @@ def assemble(root, config, cancel=None, binding="fastdds"):
             shutil.copyfile(ROOT / relative,target)
     shutil.copytree(ROOT / 'tools/package', root, dirs_exist_ok=True)
     shutil.copyfile(ROOT / 'cmake/AmwRuntime.cmake', root / 'cmake/AmwRuntime.cmake')
+    shutil.copyfile(ROOT / 'cmake/Versions.cmake', root / 'cmake/Versions.cmake')
+    shutil.copyfile(ROOT / 'dependencies.lock.json', root / 'dependencies.lock.json')
     (root / 'cmake/Binding.cmake').write_text(f'set(AMW_BINDING {binding})\n', encoding='utf-8')
     if binding == 'vsomeip':
         (root / 'config').mkdir()
@@ -159,5 +162,5 @@ def assemble(root, config, cancel=None, binding="fastdds"):
             f'set(AMW_SDK_COMPILER_MAJOR {entry["compiler_major"]})\n', encoding='utf-8')
         metadata[platform] = {'compiler_id': entry['compiler_id'], 'compiler_major': entry['compiler_major'],
                               'binding': binding, 'linkage': 'shared',
-                              **({'vsomeip': '3.6.4'} if binding == 'vsomeip' else {'fastdds': '3.6.2.0', 'fastcdr': '2.3.6'})}
+                              **({'vsomeip': VSOMEIP} if binding == 'vsomeip' else {'fastdds': FASTDDS, 'fastcdr': FASTCDR})}
     return metadata

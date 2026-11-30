@@ -63,6 +63,11 @@ class Endpoint : public std::enable_shared_from_this<Endpoint> {
     std::condition_variable changed, exited;
     std::deque<Item> queue;
     Metrics count;
+    void receive_error(const std::string& detail) {
+        std::lock_guard<std::mutex> lock(mutex);
+        ++count.receive_failed;
+        count.last_error = detail.substr(0, 512);
+    }
     std::shared_ptr<Writer> writer;
     std::shared_ptr<Reader> reader;
     Result enqueue(Sample sample, SampleInfo info = {}) {
@@ -155,22 +160,29 @@ class Endpoint : public std::enable_shared_from_this<Endpoint> {
                     ++count.sent;
                 else {
                     ++count.send_failed;
+                    count.last_error = result.detail.substr(0, 512);
                     if (count.send_failed == 1 || (count.send_failed & (count.send_failed - 1)) == 0)
                         AMW_LOG_WARN("cm.send", "endpoint=" << event.key << " topic=" << event.topic
                             << " failures=" << count.send_failed << " detail=" << result.detail);
                 }
             } else {
                 bool ok = true;
+                std::string error;
                 try {
                     receive(std::move(item.sample), item.info);
+                } catch (const std::exception& ex) {
+                    ok = false;
+                    error = ex.what();
                 } catch (...) {
                     ok = false;
+                    error = "receive callback threw a non-standard exception";
                 }
                 std::lock_guard<std::mutex> lock(mutex);
                 if (ok)
                     ++count.delivered;
                 else {
                     ++count.callback_failed;
+                    count.last_error = error.substr(0, 512);
                     if (count.callback_failed == 1 || (count.callback_failed & (count.callback_failed - 1)) == 0)
                         AMW_LOG_ERROR("cm.receive", "callback threw: endpoint=" << event.key
                             << " topic=" << event.topic << " failures=" << count.callback_failed);
@@ -217,6 +229,22 @@ class Runtime::Impl {
     std::atomic<bool> running{false};
     bool sealed{false};
     std::vector<std::string> required;
+    uint64_t stop_epoch{0}; // guarded by activation
+    std::shared_ptr<Endpoint> add(Event event, bool publication, Receive receive = {}) {
+        if (active_runtime == this) throw std::logic_error("cannot configure endpoints from callback");
+        std::lock_guard<std::mutex> lock(lifecycle);
+        std::lock_guard<std::mutex> guard(activation);
+        if (sealed) throw std::logic_error("configure endpoints before first start");
+        for (const auto& e : endpoints)
+            if (e->event.key == event.key) throw std::invalid_argument("duplicate endpoint key");
+        auto e = std::make_shared<Endpoint>();
+        e->event = std::move(event);
+        e->publication = publication;
+        e->receive = std::move(receive);
+        e->owner = this;
+        endpoints.push_back(e);
+        return e;
+    }
 };
 Runtime::Runtime(BindingFactory f) : impl_(new Impl(std::move(f))) {}
 Runtime::~Runtime() {
@@ -226,28 +254,15 @@ Runtime::~Runtime() {
     stop();
 }
 PublisherBase Runtime::add_publisher(Event event) {
-    std::lock_guard<std::mutex> lock(impl_->lifecycle);
-    if (impl_->sealed)
-        throw std::logic_error("configure endpoints before first start");
-    for (auto &e : impl_->endpoints)
-        if (e->event.key == event.key)
-            throw std::invalid_argument("duplicate endpoint key");
-    auto e = std::make_shared<Endpoint>();
-    e->event = std::move(event);
-    e->publication = true;
-    e->owner = impl_.get();
-    impl_->endpoints.push_back(e);
-    return PublisherBase(e);
+    return PublisherBase(impl_->add(std::move(event), true));
 }
 void Runtime::add_subscription(Event event, Receive receive) {
-    if (!receive)
-        throw std::invalid_argument("empty receive handler");
-    auto handle = add_publisher(std::move(event));
-    auto e = impl_->endpoints.back();
-    e->publication = false;
-    e->receive = std::move(receive);
+    if (!receive) throw std::invalid_argument("empty receive handler");
+    impl_->add(std::move(event), false, std::move(receive));
 }
 void Runtime::expect_subscription(std::string key) {
+    if (active_runtime == impl_.get()) throw std::logic_error("cannot configure expectations from callback");
+    std::lock_guard<std::mutex> lock(impl_->lifecycle);
     if (impl_->sealed)
         throw std::logic_error("configure expectations before first start");
     impl_->required.push_back(std::move(key));
@@ -258,7 +273,15 @@ Result Runtime::start() {
     std::lock_guard<std::mutex> lock(impl_->lifecycle);
     if (impl_->running)
         return {};
+    if (impl_->binding)
+        return {Code::invalid_configuration, "complete stop() before restarting after request_stop()"};
     impl_->sealed = true;
+    uint64_t epoch;
+    {
+        std::lock_guard<std::mutex> activation(impl_->activation);
+        epoch = impl_->stop_epoch;
+    }
+    bool cancelled = false;
     try {
         for (const auto &key : impl_->required) {
             bool found = false;
@@ -272,7 +295,7 @@ Result Runtime::start() {
             e->wait();
             if (!e->event.validate || !e->event.size || !e->event.policy.queue_samples ||
                 !e->event.policy.queue_bytes)
-                throw std::invalid_argument("invalid event policy");
+                throw std::invalid_argument("invalid event policy: " + e->event.key);
         }
         impl_->binding = impl_->factory();
         if (!impl_->binding)
@@ -290,7 +313,11 @@ Result Runtime::start() {
                     e->accepting = true;
                 }
                 std::weak_ptr<Endpoint> weak = e;
-                auto r = impl_->binding->reader(e->event, [weak](Sample s, SampleInfo i) {
+                Event binding_event = e->event;
+                binding_event.report_receive_error = [weak](const std::string& detail) {
+                    if (auto p = weak.lock()) p->receive_error(detail);
+                };
+                auto r = impl_->binding->reader(binding_event, [weak](Sample s, SampleInfo i) {
                     if (auto p = weak.lock())
                         p->enqueue(std::move(s), i);
                 });
@@ -304,6 +331,10 @@ Result Runtime::start() {
             // A retained sample may trigger a callback immediately on launch. Its
             // request_stop must not be overwritten by the remaining activation.
             std::lock_guard<std::mutex> activation(impl_->activation);
+            if (epoch != impl_->stop_epoch) {
+                cancelled = true;
+                throw std::runtime_error("startup cancelled by request_stop()");
+            }
             for (auto &e : impl_->endpoints)
                 e->launch();
             impl_->running = true;
@@ -326,11 +357,14 @@ Result Runtime::start() {
         }
         impl_->binding.reset();
         AMW_LOG_ERROR("cm.lifecycle", "runtime start failed: " << ex.what());
-        return {Code::transport_error, ex.what()};
+        const auto code = cancelled ? Code::not_running :
+            (dynamic_cast<const std::invalid_argument*>(&ex) ? Code::invalid_configuration : Code::transport_error);
+        return {code, ex.what()};
     }
 }
 void Runtime::request_stop() {
     std::lock_guard<std::mutex> activation(impl_->activation);
+    ++impl_->stop_epoch;
     impl_->running = false;
     for (auto &e : impl_->endpoints)
         e->request_stop();
@@ -360,16 +394,20 @@ bool Runtime::running() const {
     return impl_->running;
 }
 Metrics Runtime::metrics(const std::string &key) const {
+    std::lock_guard<std::mutex> guard(impl_->activation);
     for (auto &e : impl_->endpoints)
         if (e->event.key == key)
             return e->snapshot();
     return {};
 }
 int Runtime::matches(const std::string &key) const {
-    for (auto &e : impl_->endpoints)
-        if (e->event.key == key)
-            return e->matches();
-    return 0;
+    std::shared_ptr<Endpoint> endpoint;
+    {
+        std::lock_guard<std::mutex> guard(impl_->activation);
+        for (const auto& e : impl_->endpoints)
+            if (e->event.key == key) { endpoint = e; break; }
+    }
+    return endpoint ? endpoint->matches() : 0;
 }
 Result PublisherBase::submit(Sample s) {
     return state_ ? state_->enqueue(std::move(s)) : Result{Code::not_running, "empty publisher"};

@@ -43,33 +43,41 @@ class NativeReader : public Reader, public dds::DataReaderListener {
     dds::DataReader *value{};
     TypeRegistration type;
     Receive receive;
+    std::function<void(const std::string&)> report_error;
+    void failed(const std::string& detail) noexcept {
+        try { if (report_error) report_error(detail); } catch (...) {}
+    }
     ~NativeReader() override;
     int matches() const override {
         dds::SubscriptionMatchedStatus s;
         return value->get_subscription_matched_status(s) == dds::RETCODE_OK ? s.current_count : 0;
     }
     void on_data_available(dds::DataReader *reader) override {
-        // Listener does no user work; conversion creates an owned business DTO before queueing.
-        void *data = type.support->create_data();
-        if (!data)
-            return;
-        dds::SampleInfo info;
+        void* data = nullptr;
         try {
-            while (reader->take_next_sample(data, &info) == dds::RETCODE_OK) {
-                if (!info.valid_data)
-                    continue;
-                SampleInfo meta;
-                meta.receive_steady_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                             std::chrono::steady_clock::now().time_since_epoch())
-                                             .count();
-                meta.dds_source_unix_ns =
-                    int64_t(info.source_timestamp.seconds()) * 1000000000LL + info.source_timestamp.nanosec();
-                meta.source_time_valid = meta.dds_source_unix_ns > 0;
-                receive(type.decode(data), meta);
+            data = type.support->create_data();
+            if (!data) { failed("DDS receive sample allocation failed"); return; }
+            dds::SampleInfo info;
+            dds::ReturnCode_t result;
+            while ((result = reader->take_next_sample(data, &info)) == dds::RETCODE_OK) {
+                if (!info.valid_data) continue;
+                try {
+                    SampleInfo meta;
+                    meta.receive_steady_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count();
+                    meta.dds_source_unix_ns = int64_t(info.source_timestamp.seconds()) * 1000000000LL + info.source_timestamp.nanosec();
+                    meta.source_time_valid = meta.dds_source_unix_ns > 0;
+                    auto sample = type.decode(data);
+                    if (!sample) throw std::runtime_error("DDS decode returned null sample");
+                    receive(std::move(sample), meta);
+                } catch (const std::exception& ex) { failed(ex.what()); }
+                  catch (...) { failed("DDS receive conversion threw a non-standard exception"); }
             }
-        } catch (...) { /* never unwind through middleware callback */
-        }
-        type.support->delete_data(data);
+            if (result != dds::RETCODE_NO_DATA)
+                failed("DDS take failed: " + std::to_string(static_cast<int>(result)));
+        } catch (const std::exception& ex) { failed(ex.what()); }
+          catch (...) { failed("DDS receive failed with a non-standard exception"); }
+        if (data) type.support->delete_data(data);
     }
 };
 class Binding : public NetworkBinding, public std::enable_shared_from_this<Binding> {
@@ -179,6 +187,7 @@ class Binding : public NetworkBinding, public std::enable_shared_from_this<Bindi
         r->owner = shared_from_this();
         r->type = types.at(e.type_id);
         r->receive = std::move(receive);
+        r->report_error = e.report_receive_error;
         dds::DataReaderQos q;
         if (profiles) q = profiles->readers.at(e.key);
         else policy(q, e.policy);

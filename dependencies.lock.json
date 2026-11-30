@@ -5,5 +5,7 @@
   "fastdds_gen": "4.3.0",
   "reference_build_kit_revision": "5d2d24cf6b2105a5691f44f279b15150f77146f3",
   "binding": "fastdds",
-  "ap_design_reference": "R25-11"
+  "ap_design_reference": "R25-11",
+  "amw": "0.2.0",
+  "vsomeip": "3.6.4"
 }

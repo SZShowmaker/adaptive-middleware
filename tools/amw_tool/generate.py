@@ -1,3 +1,5 @@
+from .jsonutil import dumps
+from .versions import AMW, FASTDDS, FASTCDR, GENERATOR, VSOMEIP
 import json
 import os
 import shutil
@@ -103,7 +105,7 @@ def emit_qos_metadata(model, root):
         for route in routes(model,iid):
             scope='writer' if route['direction']=='provides' else 'reader'
             effective[iid]['endpoints'][route['key']]={'scope':scope,'policy':route['policy_name'],'topic':route['topic_qos'],'effective':route['qos']}
-    write(root/'metadata/qos.effective.json',json.dumps({'version':qos.VERSION,'instances':effective,'warnings':model.get('warnings',[])},ensure_ascii=False,indent=2)+'\n')
+    write(root/'metadata/qos.effective.json',dumps({'version':qos.VERSION,'instances':effective,'warnings':model.get('warnings',[])},ensure_ascii=False,indent=2)+'\n')
 
 def emit(model,root):
     from .fastdds import binary
@@ -148,14 +150,14 @@ def emit(model,root):
         for key in model['order']:
             if types[key]['kind']!='struct':continue
             ref={'ref':key[0],'version':key[1]};n=typename(ref);tid=key[0]+'@'+key[1]
-            glue.append(f'r[{json.dumps(tid)}]={{eprosima::fastdds::dds::TypeSupport(new amw_wire::{n}PubSubType()),[](const void* p)->std::shared_ptr<void>{{return std::make_shared<amw_wire::{n}>(to_wire(*static_cast<const {n}*>(p)));}},[](const void* p)->amw::cm::Sample{{return std::make_shared<const {n}>(from_wire(*static_cast<const amw_wire::{n}*>(p)));}}}};')
+            glue.append(f'r[{dumps(tid)}]={{eprosima::fastdds::dds::TypeSupport(new amw_wire::{n}PubSubType()),[](const void* p)->std::shared_ptr<void>{{return std::make_shared<amw_wire::{n}>(to_wire(*static_cast<const {n}*>(p)));}},[](const void* p)->amw::cm::Sample{{return std::make_shared<const {n}>(from_wire(*static_cast<const amw_wire::{n}*>(p)));}}}};')
         glue.append('return r;}')
         transport=model['bundle']['deployment']['transport']
         glue.insert(1,'#include "qos.hpp"')
         glue.insert(1,'#include <utility>')
         glue.append('amw::cm::BindingFactory binding(const std::string& instance, amw::cm::NetworkOptions network){return [instance,network]{amw::cm::TransportConfig c;')
-        glue.append(f'c.domain={transport["domain"]};c.shared_memory={str(transport["shared_memory"]).lower()};c.interface_address={json.dumps(transport["interface_address"])};')
-        for peer in transport['peers']:glue.append(f'c.peers.push_back({json.dumps(peer)});')
+        glue.append(f'c.domain={transport["domain"]};c.shared_memory={str(transport["shared_memory"]).lower()};c.interface_address={dumps(transport["interface_address"])};')
+        for peer in transport['peers']:glue.append(f'c.peers.push_back({dumps(peer)});')
         glue.append('c=amw::cm::apply_network_options(std::move(c),network);return amw::cm::fastdds::create(c,registry(),::amw_generated_qos::make(instance));};}')
     header=['#pragma once','#include "types.hpp"','#include <amw/cm/cm.hpp>','namespace amw_generated {']
     header.append(f'inline constexpr uint32_t domain_id = {transport["domain"]};')
@@ -165,13 +167,13 @@ def emit(model,root):
         instance_ids=[iid for iid,i in model['instances'].items() if i['app']==aid]
         if not instance_ids:raise ModelError('each demo app needs at least one deployment instance')
         for idx,iid in enumerate(instance_ids):
-            glue.append(('if' if idx==0 else 'else if')+f'(instance=={json.dumps(iid)}){{')
+            glue.append(('if' if idx==0 else 'else if')+f'(instance=={dumps(iid)}){{')
             for route in routes(model,iid):
                 e=route['event'];n=typename(e['type']);field=route['key'].replace('.','_');policy=route['policy']
                 glue.append('{amw::cm::Event e;')
-                for key,val in [('key',route['key']),('topic',route.get('topic','')),('type_id',e['type']['ref']+'@'+e['type']['version'])]:glue.append(f'e.{key}={json.dumps(val)};')
+                for key,val in [('key',route['key']),('topic',route.get('topic','')),('type_id',e['type']['ref']+'@'+e['type']['version'])]:glue.append(f'e.{key}={dumps(val)};')
                 for key in (['queue_samples','queue_bytes'] if is_someip else ['queue_samples','queue_bytes','history_depth','max_blocking_ms']):glue.append(f'e.policy.{key}={policy[key]};')
-                for key,value in [('discard_oldest',policy['overflow']=='discard_oldest')]+([] if is_someip else [('reliable',policy['reliability']=='reliable'),('transient_local',policy['durability']=='transient_local')]):glue.append(f'e.policy.{key}={str(value).lower()};')
+                for key,value in [('discard_oldest',policy['overflow']=='discard_oldest')]+([] if is_someip else [('reliable',route['qos']['reliability.kind']=='reliable'),('transient_local',route['qos']['durability.kind']=='transient_local')]):glue.append(f'e.policy.{key}={str(value).lower()};')
                 glue.append(f'e.validate=[](const void* p){{return valid(*static_cast<const {n}*>(p));}};e.size=[](const void* p){{return bytes(*static_cast<const {n}*>(p));}};')
                 if route['direction']=='provides':glue.append(f'{field}=amw::cm::Publisher<{n}>(runtime.add_publisher(e));')
                 else:glue.append(f'runtime.expect_subscription(e.key);{field}_event_=std::move(e);')
@@ -195,10 +197,10 @@ def emit(model,root):
     if not is_someip:
         emit_qos(model,root)
         emit_qos_metadata(model,root)
-    project_json=json.dumps(model['bundle'],ensure_ascii=False,indent=2)+'\n'
+    project_json=dumps(model['bundle'],ensure_ascii=False,indent=2)+'\n'
     write(root/(model['bundle']['project']['project_id']+'.amw.json'),project_json)
     write(root/'metadata/model.resolved.json',project_json)
-    write(root/'metadata/routes.json',json.dumps({iid:routes(model,iid) for iid in model['instances']},ensure_ascii=False,indent=2)+'\n')
+    write(root/'metadata/routes.json',dumps({iid:routes(model,iid) for iid in model['instances']},ensure_ascii=False,indent=2)+'\n')
 
 def generate(model, output, config, cancel=None):
     output=Path(output).resolve()
@@ -232,7 +234,7 @@ def _generate_locked(model,output,config,cancel):
     jar=Path(config.get('generator_jar','')).expanduser().resolve();java=config.get('java','java')
     if not is_someip and not is_binary:
         version=subprocess.run([java,'-jar',str(jar),'-version'],capture_output=True,text=True,check=True).stdout
-        if '4.3.0' not in version:raise ModelError('expected Fast DDS-Gen 4.3.0: '+version)
+        if GENERATOR not in version:raise ModelError('expected Fast DDS-Gen '+GENERATOR+': '+version)
     root=Path(tempfile.mkdtemp(prefix='.amw-generate-',dir=output.parent))
     backup=output.with_name(output.name+'.previous')
     try:
@@ -270,17 +272,17 @@ def _generate_locked(model,output,config,cancel):
                 if identity not in inode_hashes:inode_hashes[identity]=sha256(p)
                 files[p.relative_to(root).as_posix()]=inode_hashes[identity]
         template_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        manifest={'tool_version':'0.2.0','layout_version':2,'platforms':platforms,'template_sha256':template_hash,'format_version':1,'model_sha256':digest(model['bundle']),'generator_version':'4.3.0','generator_sha256':None if is_someip or is_binary else hashlib.sha256(jar.read_bytes()).hexdigest(),'fastdds':'3.6.2.0','fastcdr':'2.3.6','files':files}
+        manifest={'tool_version':AMW,'layout_version':2,'platforms':platforms,'template_sha256':template_hash,'format_version':1,'model_sha256':digest(model['bundle']),'generator_version':GENERATOR,'generator_sha256':None if is_someip or is_binary else hashlib.sha256(jar.read_bytes()).hexdigest(),'fastdds':FASTDDS,'fastcdr':FASTCDR,'files':files}
         if is_binary:
             manifest.pop('generator_version');manifest.pop('generator_sha256')
             manifest['payload_mode']='binary';manifest['binary_wire_version']=1
         manifest['binding']=model['bundle']['deployment']['binding']
         if is_someip:
             for key in ('generator_version','generator_sha256','fastdds','fastcdr'):manifest.pop(key)
-            manifest['vsomeip']='3.6.4'
+            manifest['vsomeip']=VSOMEIP
         from .qos import VERSION as qos_version
         if not is_someip:manifest['qos_defaults_version']=qos_version
-        write(root/'generation-manifest.json',json.dumps(manifest,indent=2,sort_keys=True)+'\n')
+        write(root/'generation-manifest.json',dumps(manifest,indent=2,sort_keys=True)+'\n')
         if backup.exists():raise ModelError('previous generation backup exists; inspect before retry')
         if output.exists():output.rename(backup)
         try:root.rename(output)

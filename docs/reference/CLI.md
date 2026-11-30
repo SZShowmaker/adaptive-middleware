@@ -1,6 +1,6 @@
 # 命令行使用参考
 
-`doctor` 支持 `--binding {fastdds,vsomeip}`，默认 fastdds。SOME/IP 示例：`./amw doctor --binding vsomeip`；`./amw generate --project examples/someip/project.cm.json --output out/delivery/someip-demo/AmwKit`。validate/generate/build 从工程的 deployment.binding 选择组件，不使用命令行临时覆盖。
+`doctor` 支持 `--binding {fastdds,vsomeip}`，默认 fastdds。SOME/IP 示例：`./amw doctor --binding vsomeip`；`./amw generate --project examples/someip/project.cm.json --output out/delivery/someip_demo/AmwKit`。validate/generate/build 从工程的 deployment.binding 选择组件，不使用命令行临时覆盖。
 
 以下命令在本仓库根目录、已安装 Python/jsonschema 的环境执行。Linux 入口是 `./amw`，Windows 是 `.\amw.ps1`；SDK 与 typed 所需 Java/Gen 由本机配置提供。Windows 原生完整生成链尚未验收，Windows C++ 构建/运行另行记录。
 

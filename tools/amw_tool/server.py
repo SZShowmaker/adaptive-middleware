@@ -1,25 +1,26 @@
 """Local editor. No remote service, no application telemetry."""
+from .jsonutil import dumps
 import json
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from .model import load_project, validate, validate_types, loads, routes
+from .model import read_bundle, validate, validate_types, loads, routes
 from .generate import generate
 from .cli import ROOT, save_bundle
 from . import qos, someip
 from .paths import project_paths
 
-def serve(project, config, port):
-    initial=load_project(project)['bundle'];token=secrets.token_hex(24)
-    state={'model':initial,'job':{'status':'idle'},'lock':threading.Lock(),'cancel':threading.Event()}
+def create_server(project, config, port):
+    initial=read_bundle(project);token=secrets.token_hex(24)
+    state={'model':initial,'job':{'status':'idle'},'lock':threading.Lock(),'save_lock':threading.Lock(),'cancel':threading.Event()}
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def response(self,value,status=200):
-            body=json.dumps(value,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
+            body=dumps(value,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
         def do_GET(self):
-            if self.headers.get('Host','') not in (f'127.0.0.1:{port}',f'localhost:{port}'):self.response({'error':'invalid host'},403);return
+            if self.headers.get('Host','') not in (f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'):self.response({'error':'invalid host'},403);return
             path=urlsplit(self.path).path
             if path=='/':
                 data=(ROOT/'ui/index.html').read_text(encoding='utf-8').replace('__TOKEN__',token).encode();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
@@ -50,7 +51,9 @@ def serve(project, config, port):
                 if path=='/api/save':
                     if data['deployment']['binding']=='vsomeip':data=someip.normalize(data)
                     directory=project_paths(ROOT,data['project']['project_id'])['draft']
-                    saved=save_bundle(directory,data);state['model']=data;self.response({'saved':str(saved),'note':'draft saved; validate before generation'});return
+                    with state['save_lock']:
+                        saved=save_bundle(directory,data);state['model']=data
+                    self.response({'saved':str(saved),'note':'draft saved; validate before generation'});return
                 if path=='/api/cancel':state['cancel'].set();self.response({'status':'cancel_requested'});return
                 delivery_root=''
                 if path=='/api/generate' and 'bundle' in data:
@@ -69,6 +72,11 @@ def serve(project, config, port):
                 self.response({'error':'not found'},404)
             except Exception as e:self.response({'error':str(e)},422)
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    server.editor_token=token
+    return server
+
+def serve(project, config, port):
+    server=create_server(project,config,port)
     print(f'AMW editor: http://127.0.0.1:{port} — Ctrl+C to stop',flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass

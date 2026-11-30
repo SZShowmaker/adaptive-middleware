@@ -10,10 +10,10 @@
 ./amw doctor --binding vsomeip
 ./amw validate --project examples/someip/project.cm.json
 ./amw build --project examples/someip/project.cm.json \
-  --output out/delivery/someip-demo/AmwKit --build-dir out/build/someip --demo
+  --output out/delivery/someip_demo/AmwKit --build-dir out/build/someip --demo
 ```
 
-生成后交付整个 `out/delivery/someip-demo/AmwKit/`。SOME/IP 生成不使用 Java、Fast DDS-Gen 或 DDS SDK；只需配置 `vsomeip_delivery_sdks`。Fast DDS 项目继续使用原来的 `delivery_sdks` 和生成器配置。两种包均支持 Linux x64、ARM64 Linux 和 Windows x64；各平台实际验证边界见 [支持与验证范围](../reference/SUPPORT.md)。默认生成位置仍由 `project_id` 决定，示例中的 `--output` 是显式覆盖，两个示例的 project_id 均为 demo。
+生成后交付整个 `out/delivery/someip_demo/AmwKit/`。SOME/IP 生成不使用 Java、Fast DDS-Gen 或 DDS SDK；只需配置 `vsomeip_delivery_sdks`。Fast DDS 项目继续使用原来的 `delivery_sdks` 和生成器配置。两种包均支持 Linux x64、ARM64 Linux 和 Windows x64；各平台实际验证边界见 [支持与验证范围](../reference/SUPPORT.md)。默认生成位置仍由 `project_id` 决定，示例中的 `--output` 是显式覆盖，typed、QoS、SOME/IP 示例的 project_id 分别为 demo、qos_demo、someip_demo。
 
 在两个终端先后运行 `out/build/someip/amw_producer camera_front 500` 和 `out/build/someip/amw_consumer monitor 7`，预期输出 `frames>0 health>0 invalid=0`。这是同机 IPC 验证，不能据此声称走了跨设备 TCP/UDP。
 

@@ -17,6 +17,7 @@ std::mutex applications_mutex;
 std::set<std::string> active_applications;
 struct State {
     Route route; Codec codec; Receive receive;
+    std::function<void(const std::string&)> report_error;
     std::mutex mutex;
     std::set<vsomeip::client_t> subscribers;
     std::atomic<int> matched{0};
@@ -32,7 +33,7 @@ public:
     std::mutex lifecycle;
     std::condition_variable registered_cv;
     bool registered=false;
-    bool events_offered=false;
+    std::once_flag events_offered;
     bool owns_name=false;
     explicit Binding(Config c,TypeRegistry types):config(std::move(c)) {
         for(const auto& r:config.routes){
@@ -74,13 +75,18 @@ public:
                 app->register_subscription_status_handler(r.service,r.instance,r.group,r.event,[s](vsomeip::service_t,vsomeip::instance_t,vsomeip::eventgroup_t,vsomeip::event_t,uint16_t error){s->matched=(error==0&&s->available)?1:0;},true);
                 app->register_message_handler(r.service,r.instance,r.event,[s,limit=config.max_payload_bytes](const std::shared_ptr<vsomeip::message>& msg){
                     if(msg->get_message_type()!=vsomeip::message_type_e::MT_NOTIFICATION||msg->get_return_code()!=vsomeip::return_code_e::E_OK||msg->get_interface_version()!=s->route.major)return;
-                    Receive receive;{std::lock_guard<std::mutex> lock(s->mutex);receive=s->receive;}
+                    Receive receive;std::function<void(const std::string&)> report;{std::lock_guard<std::mutex> lock(s->mutex);receive=s->receive;report=s->report_error;}
                     if(!receive)return;
-                    try {auto payload=msg->get_payload();if(!payload||payload->get_length()>limit)return;
+                    try {auto payload=msg->get_payload();if(!payload||payload->get_length()>limit)throw std::runtime_error("SOME/IP payload missing or exceeds limit");
                         auto sample=s->codec.decode(payload->get_data(),payload->get_length());
                         SampleInfo info;info.receive_steady_ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
                         receive(std::move(sample),info);
-                    } catch(const std::exception& e){AMW_LOG_WARN("cm.someip", "Discard invalid payload: "<<e.what());}
+                    } catch(const std::exception& e){
+                        try {if(report)report(e.what());} catch(...) {}
+                        AMW_LOG_WARN("cm.someip", "Discard invalid payload: "<<e.what());
+                    } catch(...) {
+                        try {if(report)report("SOME/IP receive conversion threw a non-standard exception");} catch(...) {}
+                    }
                 });
             }
         }
@@ -95,12 +101,11 @@ public:
         }
         app->register_state_handler([this](vsomeip::state_type_e state){
             if(state==vsomeip::state_type_e::ST_REGISTERED){
-                if(!events_offered){
+                std::call_once(events_offered,[this]{
                     for(const auto& item:states){const auto& r=item.second->route;
                         if(r.publication)app->offer_event(r.service,r.instance,r.event,{r.group},vsomeip::event_type_e::ET_EVENT,std::chrono::milliseconds(r.cycle_ms),false,true,nullptr,r.reliable?vsomeip::reliability_type_e::RT_RELIABLE:vsomeip::reliability_type_e::RT_UNRELIABLE);
                     }
-                    events_offered=true;
-                }
+                });
                 std::set<std::tuple<uint16_t,uint16_t,bool>> seen;
                 for(const auto& item:states){const auto& r=item.second->route;
                     if(!seen.emplace(r.service,r.instance,r.publication).second)continue;
@@ -145,7 +150,7 @@ public:
     }
     std::shared_ptr<Reader> reader(const Event& event,Receive receive)override{
         auto s=states.at(event.key);if(s->route.publication)throw std::invalid_argument("SOME/IP route direction mismatch");
-        {std::lock_guard<std::mutex> lock(s->mutex);s->receive=std::move(receive);}return std::make_shared<R>(shared_from_this(),s);
+        {std::lock_guard<std::mutex> lock(s->mutex);s->receive=std::move(receive);s->report_error=event.report_receive_error;}return std::make_shared<R>(shared_from_this(),s);
     }
 };
 }

@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(amw_delivery VERSION 0.2.0 LANGUAGES CXX)
+  include(cmake/Versions.cmake)
+  project(amw_delivery VERSION ${AMW_amw_VERSION} LANGUAGES CXX)
 endif()
 if(TARGET amw_project)
   message(FATAL_ERROR "Only one AmwKit contract may be added to a build. Merge contracts in the editor.")

@@ -263,7 +263,7 @@ frame.objects.push_back(object);
 
 ## 5. 写好后如何导入、检查并生成代码
 
-1. 在仓库根目录运行 `./amw gui`，打开提示的本地网址。首次使用先按 [README](../../README.md) 配置 SDK 和生成器。
+1. 按 [环境准备指南](../project-guide/START.md) 安装 Python 依赖并配置外部 SDK；Fast DDS typed 还需 Java/Gen。在仓库根目录运行 `./amw gui`，打开提示的本地网址。
 2. 点击“新建工程”，填写工程 ID（本例使用 `perception_project`）；点击“导入类型 JSON”，选择自己编写的 `.cmtypes.json` 文件，在预览中确认后点击“应用”。有跨文件引用时，把相关类型文件一并导入。
 3. 添加发送 App，在它的“增加输出”中填写服务端口和消息名，并选择刚导入的结构体类型。例如选择 `perception.Frame`。
 4. 添加接收 App，在“选择输入”中选中发送方的输出，并勾选要接收的完整消息。这里勾选 Frame 就会接收完整的目标列表，不能只勾选 Frame 内部的某个字段。
@@ -332,7 +332,7 @@ frame.objects.push_back(object);
 - App 的 `provides` 声明它提供的服务端口；`requires` 声明它使用的服务端口，并列出需要接收的 Event 编号。
 - `connections` 用 `from.app/provided` 和 `to.app/required` 连接两端。一个输入端口只能选一个来源，一个输出端口可以供多个 App 订阅。
 
-部署文件包含 `format_version`、`binding`、`transport`、`policies`、`instances`。当前 `binding` 只能是 `fastdds`。一个 App 定义可以部署成多个实例；每个实例在 `provides` 中为输出端口分配服务实例名，在 `requires` 中为输入端口指定来源实例和输出端口。这样，同一种消息类型也能区分前摄像头与后摄像头。
+部署文件包含 `format_version`、`binding`、`transport`、`policies`、`instances`。当前 `binding` 可以选择 `fastdds` 或 `vsomeip`。每个 App 至少部署一个实例，一个 App 定义也可以部署成多个实例；每个实例在 `provides` 中为输出端口分配服务实例名，在 `requires` 中为输入端口指定来源实例和输出端口。这样，同一种消息类型也能区分前摄像头与后摄像头。
 
 常用网络和策略配置如下：
 
@@ -351,7 +351,7 @@ frame.objects.push_back(object);
 
 部署的 `policies` 中保存具名策略，每个实例通过 `policy` 选择它；还可用 `event_policies` 按 `端口名.消息名` 为单个端点选择另一策略。比如 Reader 要求 reliable 而来源 Writer 为 best_effort，校验会拒绝该组合。
 
-同一生成工程共用一组 transport 配置，部署变更需要重新生成、编译。不同设备若要限定各自不同的网卡地址，需要分别生成相应部署配置，同时保持用于互通的类型、服务和实例约定一致。队列字节统计不等于进程总内存，DDS 缓存和其他对象也会占用内存。
+同一生成工程共用一组 transport 配置，部署变更需要重新生成、编译。不同设备可以通过生成 App 的 NetworkOptions 在启动时覆盖本机 IPv4 和初始对端，不必为此分别生成契约；Domain、路由和 QoS 仍来自工程配置。队列字节统计不等于进程总内存，DDS 缓存和其他对象也会占用内存。
 
 需要核对全部必填项时，可查看 [类型 schema](../../schemas/types.schema.json)、[工程 schema](../../schemas/project.schema.json) 和 [部署 schema](../../schemas/deployment.schema.json)。这些文件供工具做结构校验，类型引用、连接等规则还由公共校验器检查。运行时行为见 [运行语义](../app-guide/RUNTIME.md)，界面逐步操作见 [GUI 操作指南](../project-guide/GUI.md)。
 
@@ -385,3 +385,7 @@ frame.objects.push_back(object);
 带点号的键是完整字段名，不是嵌套对象。时间使用 `{"seconds": 1, "nanoseconds": 0}` 或 `"infinite"`；支持无限的资源上限使用 `"unlimited"`；流量控制器名称 `"default"` 由生成器映射为 SDK 默认控制器，不需要用户知道内部字符串。
 
 完整可运行输入见 [QoS 示例工程](../../examples/qos/project.cm.json)及其 [部署文件](../../examples/qos/deployment.json)。源模型只需保留覆盖；生成包的 `metadata/qos.effective.json` 才是包含全部默认值的最终策略快照。不可用字段会在导入/校验时拒绝，不能用手写 JSON 绕过界面限制。
+
+工程 ID 同时用于默认交付路径，除标识符规则外还拒绝 CON、PRN、AUX、NUL、COM1～COM9、LPT1～LPT9（不区分大小写）。typed、QoS、SOME/IP 和 binary 示例分别使用 demo、qos_demo、someip_demo、binary_demo，默认路径相互独立。
+
+JSON 输入拒绝 NaN、Infinity 和溢出为非有限浮点数的指数形式（例如 1e400），所有生成/保存 JSON 使用严格有限数输出。GUI 草稿的工程入口引用不可变快照文件，文件关系仍遵循本节定义；不要假设类型或部署文件固定在入口旁，具体保存规则见 [GUI](../project-guide/GUI.md#草稿保存的一致性)。

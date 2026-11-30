@@ -23,7 +23,7 @@
 | 模型与生成 | Python 回归覆盖格式、单版本约束、别名冲突、QoS、绑定、SDK、生成保护、手册逐字节复制，以及占位文件清理、手改拒绝与 binary/typed 切换 | 所有任意业务配置均能编译或与外部程序互通。 |
 | 外部依赖配置 | 默认 config.local.json、显式覆盖、相对路径与缺失配置回归；外部 SDK 下的三平台生成、Linux 构建及 GUI 生成 | 任意发行版、工具链 ABI 或未配置 SDK 的环境可直接生成。 |
 | GUI | 工程保存/打开、生成路径、类型搜索/编辑、版本冲突拒绝、撤销重做、两种绑定及 binary 配置的浏览器验证 | 文档修改后自动重跑了全部浏览器测试。 |
-| Linux native | 外部 SDK 配置下 Fast DDS 5 项、vSomeIP 6 项 CTest；binary/typed/vSomeIP 手册示例编译 | CTest 通过本身证明跨机通信或 SHM 传输。 |
+| Linux native | 外部 SDK 配置下 binary/typed/vSomeIP/QoS 分别通过 6/6、6/6、7/7、1/1 项 CTest；三模式手册示例编译 | CTest 通过本身证明跨机通信或 SHM 传输。 |
 | Fast DDS binary 网络 | Linux 与 Windows 三进程双向多消息、订阅重启；Linux 隔离网络 UDP-only | 新 binary 的 ARM 实机、跨设备长时间运行已验收。 |
 | ARM64 binary | Release 交叉编译；相同工具链与 strip 条件的体积对比 | 已上板运行或所有业务都达到相同比例的体积缩减。 |
 | 普通 SHM Transport | 类型化集成中有受控阻断 UDP 业务数据、同机仍收新帧的证据；板端持续接收与停止检查 | 当前 binary 或 Data-sharing 的实机路径已经证明。 |
@@ -40,3 +40,9 @@
 - 原始日志、抓包和业务工程只保存在本地验证目录或业务仓库，不随中间件提交。需要新的设备结论时按验证指南重新执行并保存提交号和包摘要。
 
 构建或应用运行问题见 [应用排错](../app-guide/TROUBLESHOOTING.md)；模型和生成问题见 [配置排错](../project-guide/TROUBLESHOOTING.md)。
+
+## 当前工程修复的验证边界
+
+本机维护门禁已覆盖 72 项 Python 测试（含真实 HTTP 草稿保存、并发快照读取、失败注入和 Node QoS 预览对比），四示例校验与生成、binary/typed/vSomeIP/QoS 构建及 CTest（6/6、6/6、7/7、1/1），三模式随包手册固定示例编译。Fast DDS 的实际绑定测试覆盖接收转换异常后继续处理、转换在途停止、流量下销毁重建及匹配查询；SOME/IP 覆盖超时回滚、重复实例和启停。
+
+当前公开工作树未重新执行 ASan/UBSan；本机测试不能保证所有并发时序或平台无缺陷。这些新增修改尚未做 Windows、ARM/板端或跨机重验。浏览器缺少 Playwright，完整浏览器操作未重跑；Node 与 HTTP 检查只覆盖各自范围。自动回归命令见 [验证方法](../development/TESTING.md#自动回归入口)，已修复项及未决边界见 [评审](../development/REVIEW.md)。

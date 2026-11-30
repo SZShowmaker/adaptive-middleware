@@ -1,8 +1,10 @@
 """Versioned, strict model shared by CLI, editor and generator."""
+from .jsonutil import dumps
 import copy
 import hashlib
 import ipaddress
 import json
+import math
 import re
 from pathlib import Path
 from . import qos
@@ -25,6 +27,16 @@ def integer(x, low, high, path):
     if isinstance(x,bool) or not isinstance(x,int) or not low<=x<=high: fail(path,f'expected integer {low}..{high}')
 def name(x,path):
     if not isinstance(x,str) or not IDENT.fullmatch(x) or x.lower() in RESERVED or '__' in x: fail(path,'invalid/reserved identifier')
+def project_name(value):
+    name(value, "project_id")
+    if value.upper() in {"CON", "PRN", "AUX", "NUL", *("COM"+str(i) for i in range(1,10)), *("LPT"+str(i) for i in range(1,10))}:
+        fail("project_id", "reserved directory name")
+
+def finite_float(value):
+    result=float(value)
+    if not math.isfinite(result):fail("$", "non-finite number "+value)
+    return result
+
 def unique(items,key,path):
     if not isinstance(items,list): fail(path,'expected array')
     result={}
@@ -41,10 +53,10 @@ def pairs(items):
         obj[k]=v
     return obj
 def loads(text):
-    try:return json.loads(text,object_pairs_hook=pairs,parse_constant=lambda x:fail('$','non-finite number '+x))
+    try:return json.loads(text,object_pairs_hook=pairs,parse_float=finite_float,parse_constant=lambda x:fail('$','non-finite number '+x))
     except (json.JSONDecodeError,UnicodeError) as e:raise ModelError(str(e)) from e
 def read(path): return loads(Path(path).read_text(encoding='utf-8'))
-def canonical(x): return json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+def canonical(x): return dumps(x,ensure_ascii=False,sort_keys=True,separators=(',',':'))
 def digest(x):return hashlib.sha256(canonical(x).encode()).hexdigest()
 def public_typename(ref):return ref['ref'].replace('.','_')
 def typename(ref):return public_typename(ref)+'_v'+ref['version'].replace('.','_')
@@ -126,7 +138,7 @@ def validate(bundle):
     object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip','fastdds'])
     for obj in (library,project,dep):
         if type(obj['format_version']) is not int or obj['format_version']!=1:fail('format_version','only version 1 supported')
-    name(project['project_id'],'project_id')
+    project_name(project['project_id'])
     if dep['binding']=='vsomeip':
         from . import someip
         bundle=someip.normalize(bundle)
@@ -210,6 +222,8 @@ def validate(bundle):
             name(service_id,iid)
             if service_id in provided_ids:fail(iid,'duplicate service instance ID')
             provided_ids.add(service_id)
+    missing=set(apps)-{i['app'] for i in instances.values()}
+    if missing:fail('instances','each app needs at least one deployment instance: '+', '.join(sorted(missing)))
     for iid,i in instances.items():
         for port,target in i['requires'].items():
             object_(target,['instance','provided'],path=iid)
@@ -279,13 +293,9 @@ def routes(model,iid):
                 key=port['id']+'.'+event['name'];policy_name=instance.get('event_policies',{}).get(key,instance['policy'])
                 policy=qos.resolve_policy(dep['policies'][policy_name])
                 result.append({'key':key,'port':port['id'],'event':event,'direction':direction,'policy_name':policy_name,'policy':policy,
-                               'qos':qos.effective('writer' if direction=='provides' else 'reader',policy=policy),
+                               'qos':qos.endpoint_effective('writer' if direction=='provides' else 'reader',dep,policy),
                                'topic_qos':qos.effective('topic',policy=policy),
                                'service_instance':service_instance,'topic':'amw/v1/'+service['id']+'/'+service['version']+'/'+service_instance+'/'+str(event['id'])})
-                from .fastdds import binary
-                scope='writer' if direction=='provides' else 'reader'
-                if binary(dep) and 'endpoint.history_memory_policy' not in policy.get('dds',{}).get(scope,{}):
-                    result[-1]['qos']['endpoint.history_memory_policy']='dynamic_reusable'
                 if dep['binding']=='vsomeip':
                     from .someip import route_config
                     result[-1]['someip']=route_config(model,iid,port,event,direction)
@@ -293,7 +303,7 @@ def routes(model,iid):
                     result[-1]['policy']={k:policy[k] for k in ('queue_samples','queue_bytes','overflow')}
     return result
 
-def load_project(path):
+def read_bundle(path):
     path=Path(path).resolve();project=read(path)
     # On disk: project envelope keeps semantic model and relocatable source references.
     object_(project,['format_version','type_files','deployment_file','model'])
@@ -303,4 +313,7 @@ def load_project(path):
         lib=read(path.parent/item);object_(lib,['format_version','types'])
         if lib['format_version']!=1:fail(item,'unsupported type format')
         library['types'].extend(lib['types'])
-    return validate({'types':library,'project':project['model'],'deployment':read(path.parent/project['deployment_file'])})
+    return {'types':library,'project':project['model'],'deployment':read(path.parent/project['deployment_file'])}
+
+def load_project(path):
+    return validate(read_bundle(path))

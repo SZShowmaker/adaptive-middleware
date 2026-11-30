@@ -1,13 +1,10 @@
 """Project-scoped editor and default CLI locations (not part of the model)."""
 from pathlib import Path
-from .model import ModelError, name
+from .model import ModelError, project_name
 
 
 def project_paths(root, project_id, delivery_root=''):
-    name(project_id, 'project_id')
-    # IDs also become directory names on Windows.
-    if project_id.upper() in {'CON', 'PRN', 'AUX', 'NUL', *('COM'+str(i) for i in range(1, 10)), *('LPT'+str(i) for i in range(1, 10))}:
-        raise ModelError('project_id: reserved directory name')
+    project_name(project_id)
     root = Path(root).resolve()
     if not isinstance(delivery_root, str):
         raise ModelError('delivery_root: expected absolute path or empty string')

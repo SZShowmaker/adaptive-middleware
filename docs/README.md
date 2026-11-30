@@ -34,7 +34,7 @@
 3. [依赖维护](development/DEPENDENCIES.md)：本地配置、外部 SDK、工具版本与更新。
 4. [协作与提交](development/CONTRIBUTING.md)：公共源码、外部 SDK、个人配置、生成物的边界。
 
-设计参考：[产品要求](development/REQUIREMENTS.md)、[CM 规范差距](development/CM_GAP_ASSESSMENT.md)、[可评估的优化方向](development/IMPROVEMENTS.md)。
+设计参考：[产品要求](development/REQUIREMENTS.md)、[CM 规范差距](development/CM_GAP_ASSESSMENT.md)、[可评估的优化方向](development/IMPROVEMENTS.md)、[工程评审：缺陷、风险与改进](development/REVIEW.md)。
 
 专项操作：[SOME/IP 板端到 Windows 验证](development/SOMEIP_BOARD_VALIDATION.md)、[图片维护](diagrams/README.md)。
 
@@ -54,3 +54,5 @@
 | Gen | Fast DDS typed 模式使用的代码生成器；binary 和 vSomeIP 不调用它。 |
 
 命令若未另行声明，均在中间件仓库根目录执行。`/path/to/...`、示例设备地址等均需换成本机实际值；应用手册明确使用应用工程或 AmwKit 作为工作目录。
+
+维护入口：[自动回归](development/TESTING.md#自动回归入口)；草稿持久化：[一致性与恢复](project-guide/GUI.md#草稿保存的一致性)。

@@ -7,3 +7,7 @@ add_subdirectory("${AMW_GENERATED_DIR}" delivery)
 add_executable(qos_delivery_test ../qos_delivery_test.cpp)
 target_link_libraries(qos_delivery_test PRIVATE amw::app amw::fastdds)
 amw_deploy(qos_delivery_test)
+
+include(CTest)
+add_test(NAME qos_delivery COMMAND qos_delivery_test)
+set_tests_properties(qos_delivery PROPERTIES TIMEOUT 45 LABELS network RUN_SERIAL TRUE)

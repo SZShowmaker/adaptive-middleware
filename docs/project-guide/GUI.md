@@ -104,7 +104,7 @@ Fast DDS 新工程默认二进制接口。在“QoS、默认策略与网络配�
 
 重点检查：display_instance 的 sensor_output 应绑定到 sensor_instance 的 output。以后同一 App 部署为多个实例时，可通过“高级工具 → 编辑完整模型”调整实例和来源，不能只看消息类型是否相同。字段说明见 [JSON 指南第八节](../reference/JSON.md#8-类型文件工程文件和部署文件的关系)。
 
-当前只实现 Fast DDS，页面中的 vsomeip 说明不是可用的协议选择项。
+工程可统一选择 Fast DDS 或 vSomeIP。以上 Domain、peers 和 DDS QoS 设置适用于 Fast DDS；选择 vSomeIP 后使用节点、服务发现、服务标识及各输出的 UDP/TCP 配置，步骤见 [SOME/IP 配置指南](SOMEIP.md)。
 
 ## 5. 校验、生成并找到结果
 
@@ -126,7 +126,7 @@ AmwKit 根目录的 `README.md` 提供手册入口，`guide/` 包含通用接入
 
 | 操作 | 得到什么 | 下次怎么用 |
 |---|---|---|
-| 保存草稿 | out/editor/<工程ID> 下的 types.cmtypes.json、project.cm.json、deployment.json。 | 用 --project 指向其中的 project.cm.json。 |
+| 保存草稿 | out/editor/<工程ID> 下的 project.cm.json 入口及 .revisions/ 类型、部署快照。 | 用 --project 指向其中的 project.cm.json。 |
 | 工程栏 → 导出工程包 | 浏览器下载一个 .amw.json 文件，内含类型、逻辑工程和部署。 | 在工程栏点击“打开工程”，选择 .amw.json 文件。 |
 | 生成 AmwKit | out/delivery/<工程ID>/AmwKit 下的代码、依赖和 <工程ID>.amw.json。 | 编译或通过“打开工程”载入根目录的 .amw.json；只包含该次成功生成时的配置。 |
 
@@ -136,11 +136,11 @@ AmwKit 根目录的 `README.md` 提供手册入口，`guide/` 包含通用接入
 2. 选择 `AmwKit/vehicle_demo.amw.json`（实际文件名取决于工程 ID）。
 3. 打开后继续编辑，保存草稿或将工程导出到 AmwKit 之外，再重新生成。
 
-这个文件与 `metadata/model.resolved.json` 内容一致，包含生成时的类型、App、连接、部署、网络和 QoS 覆盖；恢复工程只需这一个文件。`metadata/qos.effective.json` 包含补全默认值后的 QoS，`metadata/routes.json` 是实例路由，`config/logging.xml` 是日志启动配置，它们不是“打开工程”的入口。本机 SDK/生成器路径与浏览器生成位置偏好不随工程包保存。
+这个文件与 `metadata/model.resolved.json` 内容一致，包含生成时的类型、App、连接、部署、网络和 QoS 覆盖；恢复工程只需这一个文件。`metadata/qos.effective.json` 包含补全默认值后的 QoS，`metadata/routes.json` 是实例路由，vSomeIP 包中的 `config/logging.xml` 是日志启动配置，它们不是“打开工程”的入口。本机 SDK/生成器路径与浏览器生成位置偏好不随工程包保存。
 
 包内 `.amw.json` 受生成清单保护，不要直接修改。需要手工编辑时先复制到包外；若已经手改包内文件，先保留改动副本，再恢复原文件或生成到新的空目录。生成成功后的后续编辑仍须另行保存或导出，包内快照不会自动更新。
 
-浏览器刷新或关闭前先保存或导出。草稿保存不会强制校验；但启动 GUI 的 --project 和“打开工程”都会先校验，**尚未有效的草稿或工程包可能无法重新打开**，需要用文本编辑器修复后再加载。建议保存一个已通过校验的版本作为恢复点。
+浏览器刷新或关闭前先保存或导出。草稿保存不要求完整语义校验，GUI 的 --project 可重新载入未完成草稿；“打开工程”导入 .amw.json 时仍执行完整校验。建议另行保留一个已通过校验的工程包作为恢复点。
 
 从本例已校验的 vehicle_demo 草稿继续：
 
@@ -152,17 +152,15 @@ AmwKit 根目录的 `README.md` 提供手册入口，`guide/` 包含通用接入
 
 ## 7. 保存业务源配置
 
-`out/` 用于可重新生成的产物，`local/` 用于个人业务配置与实验，二者都不随中间件仓库提交。校验并保存后，可将本例的三个源文件一起复制到本地业务目录（首次操作；已有文件时先确认是否需要更新）：
+`out/` 用于可重新生成的产物，`local/` 用于个人业务配置与实验，二者都不随中间件仓库提交。校验并保存后，关闭编辑器，将本例整个草稿目录复制到本地业务目录，保留入口引用的快照（首次操作；已有文件时先确认是否需要更新）：
 
 ```bash
 mkdir -p local/projects/vehicle
-cp out/editor/vehicle_demo/types.cmtypes.json local/projects/vehicle/
-cp out/editor/vehicle_demo/project.cm.json local/projects/vehicle/
-cp out/editor/vehicle_demo/deployment.json local/projects/vehicle/
+cp -a out/editor/vehicle_demo/. local/projects/vehicle/
 ./amw validate --project local/projects/vehicle/project.cm.json
 ```
 
-Windows 可使用 PowerShell 的 `New-Item -ItemType Directory -Force local/projects/vehicle` 和 `Copy-Item` 完成同样的复制。三个文件应一起保留，相对引用才能保持有效。需要长期保存或团队协作时，将这三个文件放入独立的业务仓库管理；local/ 只是忽略目录，不是备份。
+Windows 使用文件管理器复制整个工程草稿目录，包含 .revisions 子目录。入口与引用文件应一起保留；长期保存或团队协作使用独立业务仓库。local/ 只是忽略目录，不是备份。
 
 以后的编辑和生成命令可以写为：
 
@@ -171,7 +169,7 @@ Windows 可使用 PowerShell 的 `New-Item -ItemType Directory -Force local/proj
 ./amw generate --project local/projects/vehicle/project.cm.json --output out/delivery/vehicle/AmwKit
 ```
 
-注意：从 local/projects/vehicle 打开后，“保存草稿”仍写 out/editor/<工程ID>，不会回写业务源目录。修改后需重新校验，将这三个草稿文件同步到业务源目录；需要提交时，在业务仓库中审查和提交。否则 CLI 仍会使用旧的业务配置。
+注意：从 local/projects/vehicle 打开后，“保存草稿”仍写 out/editor/<工程ID>，不会回写业务源目录。修改后需重新校验，关闭编辑器后将工程草稿目录整体同步到业务源目录；需要提交时，在业务仓库中审查和提交。否则 CLI 仍会使用旧的业务配置。
 
 提交业务配置给同事之前至少检查类型文件、工程入口和部署文件都进入了业务仓库的版本管理，且对方已完成环境准备。完整产物交付方式见 [交付指南](DELIVERY.md)。
 
@@ -186,3 +184,11 @@ Windows 可使用 PowerShell 的 `New-Item -ItemType Directory -Force local/proj
 - “删除类型”会检查引用；“导入类型 JSON”和“打开工程”继续支持已有数据。
 
 完成类型后添加 App、输出及完整消息输入，再点击“生成 AmwKit”。成功结果明确显示交付目录，整目录交给每位 App 工程师；包内已有 CM 与所选组件的三平台 SDK，仅 vSomeIP 另附日志/时间。生成准备失败会保留上次成功包，详情见结果区。
+
+## 草稿保存的一致性
+
+“保存草稿”允许 App、连接或部署尚未完成；生成前仍须通过完整校验。草稿目录的 `project.cm.json` 是唯一入口，它引用 `.revisions/<快照ID>/` 下的类型和部署文件。不要按固定文件名读取草稿目录顶层的旧 types/deployment 文件，也不要单独搬动快照文件。
+
+保存先写完整新快照，再原子替换入口；并发读取只会加载完整的一版，写入失败保留上次入口。多标签同时保存同一工程时，最后完成的保存生效，不自动合并修改。旧快照保留供在途读取，清理草稿应在关闭编辑器及其他读取程序后整体备份、整体删除工程草稿目录。该机制保障进程中断与并发读写一致性，不承诺存储设备故障恢复。
+
+用 `./amw gui --project out/editor/<工程ID>/project.cm.json` 可继续编辑未完成的草稿；CLI validate/generate 仍会拒绝未完成配置。CLI 命令从仓库根目录执行。

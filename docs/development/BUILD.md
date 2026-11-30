@@ -24,7 +24,7 @@ cmake --build out/build/binary --parallel 4
 ctest --test-dir out/build/native --output-on-failure
 
 ./amw build --demo --project examples/someip/project.cm.json \
-  --output out/delivery/someip-demo/AmwKit \
+  --output out/delivery/someip_demo/AmwKit \
   --build-dir out/build/someip --build-type Release
 ctest --test-dir out/build/someip --output-on-failure
 ```
@@ -43,7 +43,7 @@ cmake -S out/delivery/demo/AmwKit/guide/examples -B out/build/guide-typed \
 cmake --build out/build/guide-typed --parallel 4
 ```
 
-binary 使用 `out/delivery/binary_demo/AmwKit`，vSomeIP 使用 `out/delivery/someip-demo/AmwKit`，分别选新的构建目录。binary 目标为 `guide_binary`；typed/vSomeIP 为 `guide_publisher`、`guide_subscriber`，仅 vSomeIP 另有 `guide_logging`。运行参数见 [随包手册](../app-guide/INTEGRATION.md#5-编译随包固定示例)。
+binary 使用 `out/delivery/binary_demo/AmwKit`，vSomeIP 使用 `out/delivery/someip_demo/AmwKit`，分别选新的构建目录。binary 目标为 `guide_binary`；typed/vSomeIP 为 `guide_publisher`、`guide_subscriber`，仅 vSomeIP 另有 `guide_logging`。运行参数见 [随包手册](../app-guide/INTEGRATION.md#5-编译随包固定示例)。
 
 ## 4. ARM64 与 Windows
 
@@ -81,3 +81,17 @@ ctest --test-dir out/build/log-only --output-on-failure
 SDK 缺失先检查完整包及 profile；编译器冲突换正确工具链和新的构建目录；不要混用系统安装的其他 DDS targets。Windows 使用 Release /MD。安装运行目录后检查所有动态依赖，不能只凭链接成功宣称运行验证通过。
 
 下一步按 [验证指南](TESTING.md) 选择所需测试，再按 [提交约定](CONTRIBUTING.md) 审查。
+
+## QoS 历史与失败清理测试
+
+在允许 DDS 网络的维护机，从仓库根目录执行：
+
+```bash
+./amw generate --project examples/qos/project.cm.json
+cmake -S tests/qos-client -B out/build/qos \
+  -DAMW_GENERATED_DIR="$PWD/out/delivery/qos_demo/AmwKit" -DCMAKE_BUILD_TYPE=Release
+cmake --build out/build/qos --parallel 4
+ctest --test-dir out/build/qos --output-on-failure
+```
+
+预期 `qos_delivery` 通过：晚加入者收到最后三条样本、有效 QoS 与 SDK 实体一致、失败清理后可重新启动。失败查看 CTest 输出与 `Testing/Temporary/LastTest.log`，不要改业务包绕过校验。

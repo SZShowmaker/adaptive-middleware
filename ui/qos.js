@@ -50,8 +50,18 @@ function qosControl(schema,value,onChange,label){
 }
 function qosEffective(catalog,scope,policy,overrides,deployment=model.deployment){
  const values=Object.fromEntries(catalog.fields.filter(f=>f.scopes.includes(scope)).map(f=>[f.key,clone(f.default)]));
- if(policy){const p={...catalog.legacy_defaults,...policy};Object.assign(values,{'reliability.kind':p.reliability,'durability.kind':p.durability,'history.depth':p.history_depth,'reliability.max_blocking_time':{seconds:Math.floor(p.max_blocking_ms/1000),nanoseconds:(p.max_blocking_ms%1000)*1000000},'resource_limits.max_samples':p.history_depth,'resource_limits.max_instances':1,'resource_limits.max_samples_per_instance':p.history_depth,'resource_limits.allocated_samples':p.history_depth});for(const [k,v]of Object.entries(policy.dds?.topic||{}))if(k in values)values[k]=clone(v);Object.assign(values,policy.dds?.[scope]||{});}
- if(deployment.binding==='fastdds'&&(deployment.fastdds?.payload_mode??'binary')==='binary'&&['writer','reader'].includes(scope)&&!Object.hasOwn(policy?.dds?.[scope]||{},'endpoint.history_memory_policy'))values['endpoint.history_memory_policy']='dynamic_reusable';
+ if(policy){
+  const p={...catalog.legacy_defaults,...policy};
+  for(const [key,rule] of Object.entries(catalog.legacy_projection))if(key in values){
+   const value=rule.source?p[rule.source]:rule.value;
+   values[key]=rule.transform==='milliseconds'?{seconds:Math.floor(value/1000),nanoseconds:(value%1000)*1000000}:clone(value);
+  }
+  for(const [k,v]of Object.entries(policy.dds?.topic||{}))if(k in values)values[k]=clone(v);
+  Object.assign(values,policy.dds?.[scope]||{});
+ }
+ if(deployment.binding==='fastdds'&&(deployment.fastdds?.payload_mode??catalog.fastdds_defaults.payload_mode)==='binary'&&['writer','reader'].includes(scope)){
+  for(const [key,value]of Object.entries(catalog.binary_defaults))if(key in values&&!Object.hasOwn(policy?.dds?.[scope]||{},key))values[key]=clone(value);
+ }
  return Object.assign(values,overrides||{});
 }
 async function openQos(initialInstance=null,initialEndpoint=null){
@@ -113,10 +123,10 @@ async function openQos(initialInstance=null,initialEndpoint=null){
   }
   function drawGlobal(){
    const payload=el('details');payload.open=true;payload.append(el('summary','Fast DDS 载荷与单条消息上限'));
-   const defaults={payload_mode:'binary',max_payload_bytes:1048576};
-   payload.append(el('p','binary：只传字节，由应用管理结构、布局和版本；typed：保留旧的 DTO/逐字段编码。切换后全部应用必须重新生成、适配和编译。binary 支持普通 SHM，Data-sharing 必须关闭；可靠端点的 CM 队列必须选择 reject。','muted'),qosControl({type:'object',properties:{payload_mode:{enum:['binary','typed']},max_payload_bytes:{type:'integer',minimum:1,maximum:16777216}}},{...defaults,...draft.fastdds},v=>draft.fastdds=v,'fastdds'));area.append(payload);
+   const defaults=catalog.fastdds_defaults;
+   payload.append(el('p','binary：只传字节，由应用管理结构、布局和版本；typed：保留旧的 DTO/逐字段编码。切换后全部应用必须重新生成、适配和编译。binary 支持普通 SHM，Data-sharing 必须关闭；可靠端点的 CM 队列必须选择 reject。','muted'),qosControl(catalog.fastdds_schema,{...defaults,...draft.fastdds},v=>draft.fastdds=v,'fastdds'));area.append(payload);
    const network=el('details');network.append(el('summary','网络与发现地址'));network.open=true;
-   const schema={type:'object',properties:{domain:{type:'integer',minimum:0,maximum:232},shared_memory:{type:'boolean'},interface_address:{type:'string'},peers:{type:'array',items:{type:'string'},maxItems:256}}};
+   const schema=catalog.transport_schema;
    network.append(el('p','domain：DDS 域；shared_memory：启用普通共享内存传输；interface_address：本机 IPv4，空值不限制网卡；peers：初始发现对端 IPv4。','muted'),qosControl(schema,draft.transport,v=>draft.transport=v,'transport'));area.append(network);
    draft.qos??={};groupEditor(area,draft.qos,{});
   }
@@ -154,4 +164,3 @@ async function openQos(initialInstance=null,initialEndpoint=null){
   });
  }catch(e){report(e.message,true)}
 }
-$('deployment').onclick=()=>openQos();

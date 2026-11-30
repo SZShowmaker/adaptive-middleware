@@ -36,7 +36,17 @@ typed 的 `generator_jar` 和 `java` 指向 Gen/JDK；可选 `preprocessor` 指�
 
 上面两个 doctor 分别要求对应组件；Fast DDS doctor 还要求 Gen。只维护一种组件时仅运行对应检查。生成 binary 可直接使用最后一条命令，不因缺少 Gen 而失败。
 
-更新 SDK 后按 [验证指南](TESTING.md) 检查相关模式、编译平台和实际运行。doctor 不递归核查所有 ELF/DLL 间接依赖，需在部署目录检查依赖加载、许可和 ABI。失败时恢复已验证的 SDK 配置，保留日志，不混拷同名库。
+**升级 Fast DDS 或 vSomeIP SDK 后，必须重跑真实绑定的生命周期回归。** 更新外部安装产物、config.local.json 与 dependencies.lock.json 中的版本约束后，从仓库根目录执行：
+
+```bash
+python3 tools/regression.py --network --output out/verification/sdk-upgrade
+```
+
+使用尚不存在的输出目录，保留旧验收证据。完整门禁要求两种组件的三平台 SDK、Java/Gen 和 Python 依赖已配置；更新依赖期间不要混用新旧 SDK。此命令重新生成并构建四个示例，执行 Fast DDS 在途转换停止、持续流量下销毁重建与查询并发，以及 vSomeIP 超时回滚、重复实例和启停测试，并检查 QoS 历史。不能用升级前的结果代替，也不能省略 --network 后宣称生命周期已验证。
+
+预期退出码为 0，summary.json 的 passed 和 network 均为 true，各步骤退出码为 0。将摘要和日志连同 SDK 版本、实际测试平台保存为验收证据；失败时保留日志并恢复已验证配置，未通过前不要将新 SDK 标为已验收。摘要及日志仅存于忽略目录，其中可能含本地路径。命令选项及检查范围见 [自动回归入口](TESTING.md#自动回归入口)。
+
+本机门禁不替代 Windows、ARM/板端和跨机验证。更新 SDK 后仍须按 [验证指南](TESTING.md) 检查受影响平台和实际运行，并更新 [支持范围](../reference/SUPPORT.md)。doctor 不递归核查所有 ELF/DLL 间接依赖，需在部署目录检查依赖加载、许可和 ABI。失败时恢复已验证的 SDK 配置，保留日志，不混拷同名库。
 
 已有 AmwKit 不会随 SDK 路径变更自动更新，应重新生成完整包。生成清单记录工具、模型与文件摘要；发布前审查包内是否包含不应分享的业务定义或构建信息。
 

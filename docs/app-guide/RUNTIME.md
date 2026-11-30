@@ -1,5 +1,7 @@
 # 应用运行时：发送、回调、队列和启停
 
+Fast DDS 接收转换失败会记录 receive_failed，并继续处理后续样本；它不统计 DDS 在调用绑定前自行丢弃的全部无效网络报文。
+
 Fast DDS binary 使用固定字节类型，CM 不解释业务结构；指针发送同步复制，接收持有 shared_ptr<const Bytes>。Fast DDS 的 CM 不链接 AMW log/time，不产生 AMW 日志线程，错误依靠 Result/metrics；标准库时钟仍用于通信元数据。vSomeIP 保持原功能。Reliable 不是业务 ACK，二进制可靠端点要求 overflow=reject；重试/去重/重启握手归应用。[完整职责与调用方式](BINARY.md)。
 
 本页公共 CM 生命周期适用于两种绑定。文中的 Participant、DDS 历史缓存和 DDS QoS 仅适用于 Fast DDS。SOME/IP 的服务发现、路由宿主启动顺序、匹配数、来源时间戳与传输限制见 [SOME/IP 应用接入](SOMEIP.md)。发送成功均不表示远端业务处理完成。
@@ -24,7 +26,7 @@ runtime.start()，检查返回值
 
 构造 App、注册回调和 start/stop 应由一个控制线程依次执行，不要并发修改端点配置。首次调用 start 后配置就会冻结，包括启动失败的情况；如果漏注册回调，应修正初始化代码并重新构造 App，不能在原对象上继续补注册。
 
-start 成功表示本地配置的端点和工作线程已创建，不表示远端已上线。重复 start 在已运行时返回成功，stop 可以重复调用；完成 stop 后可以用同一组端点重新 start。启动失败会回滚已创建资源，原因见 Result.detail。
+start 成功表示本地配置的端点和工作线程已创建，不表示远端已上线。重复 start 在已运行时返回成功，stop 可以重复调用；完成 stop 后可以用同一组端点重新 start。启动失败会回滚已创建资源，原因见 Result.detail。配置参数错误返回 invalid_configuration；绑定或资源创建失败返回 transport_error。启动 setup 期间收到 request_stop 会取消本次启动并返回 not_running。
 
 接收回调可能在启动过程中就开始运行，特别是接收到历史样本时。因此回调使用的业务对象应在调用 start 前准备好。
 
@@ -54,7 +56,7 @@ try_publish 按值接收消息，可以传入对象或 std::move 后的对象。
 
 回调收到 `shared_ptr<const T>`，指向一条完整消息。需要延后处理时可以保留这个 shared_ptr，不能只留下对象地址再丢掉所有拥有者。长期持有很多样本会增加业务内存，接收队列上限不能约束这些已被业务保存的数据。
 
-回调抛出异常时会计入 callback_failed，工作线程继续处理后续样本。应由业务自行记录具体异常原因，当前计数器不保存异常文本。
+回调抛出异常时会计入 callback_failed，工作线程继续处理后续样本。应由业务自行记录具体异常原因，metrics().last_error 保存最近一次本地失败的描述（最多 512 字节），可能被后续发送、接收转换或回调失败覆盖；它不是错误队列。
 
 ## 4. 队列满了怎么处理
 
@@ -71,7 +73,7 @@ try_publish 按值接收消息，可以传入对象或 std::move 后的对象。
 
 控制线程调用 stop 时，会停止接纳新样本，丢弃尚未处理的队列内容，然后等待已经开始的发送/回调结束，再释放通信端点。**stop 不会把所有队列内容发送完。** 不要发布一条消息后立即 stop 并据此判断发送失败。
 
-回调中需要发起停止时用 request_stop。它发出停止请求，但不等待自己的线程退出；由拥有 App 的控制线程随后调用 stop 完成等待。若回调直接调用 stop，会返回 would_deadlock，同时提出停止请求。
+回调中需要发起停止时用 request_stop。它发出停止请求，但不等待自己的线程退出；由拥有 App 的控制线程随后调用 stop 完成等待。request_stop 后直接 start 会返回 invalid_configuration；必须完成 stop 才能重启。若回调直接调用 stop，会返回 would_deadlock，同时提出停止请求。
 
 不要在 App 自己的回调中销毁该 App；当前实现检测到这种用法会终止进程。回调应通知拥有者，在外部完成停止和销毁。若回调无限等待且不返回，外部 stop 也会继续等待，业务需提供合作退出机制。
 
@@ -88,6 +90,7 @@ try_publish 按值接收消息，可以传入对象或 std::move 后的对象。
 | replaced | 为新样本让位而丢弃的旧队列样本数。 |
 | rejected | 未接纳的提交和停止时丢弃的待处理样本都会计入，不能单独当作网络丢包率。 |
 | sent / send_failed | 绑定 write 成功或失败的次数；sent 不代表对方业务已收到。 |
+| receive_failed / last_error | 绑定接收转换、取样或载荷检查失败次数 / 最近一次本地发送、接收转换或应用回调错误。按端点查询；不是网络丢包率。 |
 | delivered / callback_failed | 回调正常返回或抛出异常的次数。 |
 | queue_high_water / queued_bytes | 队列历史最高样本数、当前排队数据的估算字节数。 |
 | matches() | 此端点当前绑定匹配数（SOME/IP 的含义见对应章节）；不表示整套服务或对方业务健康。 |

@@ -28,7 +28,8 @@ struct Result {
 };
 struct Metrics {
     uint64_t submitted{}, accepted{}, replaced{}, rejected{}, sent{}, send_failed{}, received{}, delivered{},
-        callback_failed{}, queue_high_water{}, queued_bytes{};
+        callback_failed{}, receive_failed{}, queue_high_water{}, queued_bytes{};
+    std::string last_error; // Most recent observed local failure; bounded to 512 bytes.
 };
 struct SampleInfo {
     int64_t receive_steady_ns{};
@@ -46,6 +47,8 @@ struct Event {
     Policy policy;
     std::function<size_t(const void *)> size;
     std::function<bool(const void *)> validate;
+    // Binding reports receive/conversion failures without depending on a logging module.
+    std::function<void(const std::string&)> report_receive_error;
 };
 struct TransportConfig {
     uint32_t domain{0};

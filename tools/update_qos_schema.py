@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Regenerate the QoS portions of all standalone schemas; --check detects drift."""
+import sys
+import copy
 import argparse
 import json
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from amw_tool.someip import SCHEMA as SOMEIP_SCHEMA
 from amw_tool.fastdds import SCHEMA as FASTDDS_SCHEMA
 from amw_tool.qos import scoped_schema, GROUP_SCOPES, ENDPOINT_SCOPES
@@ -12,9 +15,14 @@ def main():
     parser.add_argument('--check', action='store_true')
     args=parser.parse_args()
     changed=[]
+    source=json.loads((Path(__file__).resolve().parents[1]/"schemas/bundle.schema.json").read_text())
     for path in sorted((Path(__file__).resolve().parents[1]/'schemas').glob('*.schema.json')):
         original=path.read_text(encoding='utf-8'); schema=json.loads(original)
-        definitions=schema['definitions']
+        definitions=copy.deepcopy(source['definitions'])
+        schema['definitions']=definitions
+        sequence=next(v for v in definitions['descriptor']['oneOf'] if v.get('properties',{}).get('kind',{}).get('const')=='sequence')
+        sequence['properties']['element']={'allOf':[{'$ref':'#/definitions/descriptor'},{'not':{'type':'object','properties':{'kind':{'const':'array'}},'required':['kind']}}]}
+        definitions['project']['properties']['project_id']['not']={'pattern':'^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])$'}
         definitions['deployment']['properties']['binding']={'enum':['fastdds','vsomeip']}
         definitions['deployment']['properties']['someip']=SOMEIP_SCHEMA
         definitions['deployment']['properties']['fastdds']=FASTDDS_SCHEMA

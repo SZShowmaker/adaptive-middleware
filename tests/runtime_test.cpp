@@ -111,6 +111,7 @@ int main(int argc, char** argv) {
     binding->w->fail = true;
     assert(p.try_publish(2));
     until([&] { return p.metrics().send_failed == 1; });
+    assert(p.metrics().last_error == "test");
     binding->callback(std::make_shared<int>(1), {});
     {
         std::unique_lock<std::mutex> l(m);
@@ -141,6 +142,9 @@ int main(int argc, char** argv) {
     Runtime self([b2] { return b2; });
     std::atomic<bool> requested{false};
     self.add_subscription(event("in"), [&](Sample, SampleInfo) {
+        bool refused=false;
+        try { self.expect_subscription("late"); } catch(const std::logic_error&) { refused=true; }
+        assert(refused);
         assert(self.stop().code == Code::would_deadlock);
         requested = true;
     });
@@ -150,7 +154,11 @@ int main(int argc, char** argv) {
     assert(self.stop());
     Runtime missing([binding] { return binding; });
     missing.expect_subscription("required");
-    assert(!missing.start());
+    assert(missing.start().code == Code::invalid_configuration);
+    bool frozen=false;
+    try { missing.add_subscription(event("required"), [](Sample,SampleInfo){}); }
+    catch(const std::logic_error&) { frozen=true; }
+    assert(frozen);
     assert(!missing.running());
     assert(missing.stop());
     struct NullBinding : TestBinding {
@@ -181,6 +189,30 @@ int main(int argc, char** argv) {
         until([&] { return stopped.load(); });
         assert(!retained.running());
         assert(retained.stop());
+    }
+    // Stop issued while factory setup is in progress must not be overwritten.
+    std::mutex setup_mutex; std::condition_variable setup_cv;
+    bool setup_entered=false, setup_release=false;
+    Runtime cancelled([&] {
+        std::unique_lock<std::mutex> lock(setup_mutex);
+        setup_entered=true;setup_cv.notify_all();
+        setup_cv.wait(lock,[&]{return setup_release;});
+        return std::make_shared<TestBinding>();
+    });
+    cancelled.add_publisher(event("out"));
+    Result start_result;
+    std::thread start_thread([&]{start_result=cancelled.start();});
+    {std::unique_lock<std::mutex> lock(setup_mutex);setup_cv.wait(lock,[&]{return setup_entered;});}
+    cancelled.request_stop();
+    {std::lock_guard<std::mutex> lock(setup_mutex);setup_release=true;setup_cv.notify_all();}
+    start_thread.join();assert(start_result.code==Code::not_running);assert(!cancelled.running());
+    assert(cancelled.start());cancelled.request_stop();
+    assert(cancelled.start().code==Code::invalid_configuration);
+    assert(cancelled.stop());assert(cancelled.start());assert(cancelled.stop());
+    for(int round=0;round<20;++round) {
+        Runtime configuring([]{return std::make_shared<TestBinding>();});
+        std::thread subscribe([&]{try {configuring.add_subscription(event("in"),[](Sample,SampleInfo){});} catch(const std::logic_error&) {}});
+        assert(configuring.start());subscribe.join();assert(configuring.stop());
     }
 #ifdef AMW_CM_LOGGING
     if (argc == 2) assert(amw::log::metrics().accepted > 0);

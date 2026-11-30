@@ -35,9 +35,12 @@ int main(int argc, char** argv) {
         // A real application would run its own control loop here.
         std::this_thread::sleep_for(std::chrono::seconds(seconds));
         const auto stopped = app.runtime.stop();
+        const auto diagnostic = app.runtime.metrics("perception.frame");
         std::cout << "frames=" << frames.load() << " health=" << health.load()
                   << " frame_callback_failures="
-                  << app.runtime.metrics("perception.frame").callback_failed << '\n';
+                  << diagnostic.callback_failed
+                  << " frame_receive_failures=" << diagnostic.receive_failed << '\n';
+        if (!diagnostic.last_error.empty()) std::cerr << "last frame error: " << diagnostic.last_error << '\n';
         return stopped && frames.load() && health.load() ? 0 : 3;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

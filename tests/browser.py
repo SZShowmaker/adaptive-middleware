@@ -163,7 +163,7 @@ try:
         assert page.locator('#projectState').inner_text() == '草稿已保存'
         assert page.title() == 'fresh_project · Adaptive Middleware'
         saved_project = json.loads((root/'out/editor/fresh_project/project.cm.json').read_text(encoding='utf-8'))
-        saved_deployment = json.loads((root/'out/editor/fresh_project/deployment.json').read_text(encoding='utf-8'))
+        saved_deployment = json.loads((root/'out/editor/fresh_project'/saved_project['deployment_file']).read_text(encoding='utf-8'))
         assert saved_project['model'] == json.loads(after_output)['project']
         assert saved_deployment == json.loads(after_output)['deployment']
         print('PASS: duplicate input/output retry, undo/redo, cancel, remove connection, saved model consistency')

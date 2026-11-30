@@ -6,6 +6,9 @@ from pathlib import Path
 from .model import load_project, validate, read, ModelError
 from .generate import generate
 from .package import profiles
+from .jsonutil import dumps
+from .versions import GENERATOR, VSOMEIP
+from .drafts import save_bundle
 from .paths import project_paths
 ROOT=Path(__file__).resolve().parents[2]
 def configuration(path=None):
@@ -22,11 +25,7 @@ def configuration(path=None):
         for key,value in entry.get('extra_files',{}).items():
             entry['extra_files'][key]=resolve(value)
     return c
-def save_bundle(directory,b):
-    directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
-    for name,value in [('types.cmtypes.json',b['types']),('deployment.json',b['deployment']),('project.cm.json',{'format_version':1,'type_files':['types.cmtypes.json'],'deployment_file':'deployment.json','model':b['project']})]:
-        p=directory/name;tmp=p.with_suffix(p.suffix+'.tmp');tmp.write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n',encoding='utf-8');tmp.replace(p)
-    return directory/'project.cm.json'
+
 def main(argv=None):
     parser=argparse.ArgumentParser(prog='amw');sub=parser.add_subparsers(dest='command',required=True)
     for command in ('validate','generate','gui','build','doctor'):
@@ -39,15 +38,15 @@ def main(argv=None):
         if command=='gui':p.add_argument('--port',type=int,default=8765)
     args=parser.parse_args(argv)
     try:
-        if args.command=='validate':m=load_project(args.project);print(json.dumps({'valid':True,'types':len(m['types']),'apps':len(m['apps']),'instances':len(m['instances']),'warnings':m['warnings']},ensure_ascii=False));return 0
+        if args.command=='validate':m=load_project(args.project);print(dumps({'valid':True,'types':len(m['types']),'apps':len(m['apps']),'instances':len(m['instances']),'warnings':m['warnings']},ensure_ascii=False));return 0
         c=configuration(args.config)
         if args.command=='doctor':
             selected=profiles(c,args.binding)
             if args.binding=='vsomeip':
-                print(json.dumps({'binding':'vsomeip','version':'3.6.4','delivery_sdks':{p:str(v[0]) for p,v in selected.items()}},indent=2));return 0
+                print(dumps({'binding':'vsomeip','version':VSOMEIP,'delivery_sdks':{p:str(v[0]) for p,v in selected.items()}},indent=2));return 0
             result=subprocess.run([c.get('java','java'),'-jar',c['generator_jar'],'-version'],capture_output=True,text=True,check=True)
-            assert '4.3.0' in result.stdout,'generator version mismatch'
-            print(json.dumps({'delivery_sdks':{p:str(v[0]) for p,v in selected.items()},'generator':result.stdout.strip(),'binding':'fastdds'},indent=2));return 0
+            if GENERATOR not in result.stdout:raise ModelError('generator version mismatch')
+            print(dumps({'delivery_sdks':{p:str(v[0]) for p,v in selected.items()},'generator':result.stdout.strip(),'binding':'fastdds'},indent=2));return 0
         if args.command=='gui':
             from .server import serve
             serve(Path(args.project),c,args.port);return 0

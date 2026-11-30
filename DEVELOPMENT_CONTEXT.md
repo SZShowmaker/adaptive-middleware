@@ -19,7 +19,7 @@
 - typed/vSomeIP 的 `types.hpp` 集中生成无版本公开别名，嵌套字段和 App 签名使用别名；一个类型 ID 在工程中只允许一个版本。配置、内部定义和线上身份保留版本，别名不是兼容性保证。
 - Fast DDS 两种模式都不交付 AMW log/time/XML/TinyXML-2。vSomeIP 和独立基础模块构建仍保留这些功能。
 
-`start()` 首次尝试冻结端点配置，必须预先注册所有输入回调。每个通信端点有自己的有界队列与工作线程；`stop()` 丢弃排队消息并等待在途任务，回调内只能请求停止。发送成功不是业务 ACK；ACK、重试、去重、会话、配置重放与租约由应用实现。详细规则见 [运行手册](docs/app-guide/RUNTIME.md)。
+`start()` 首次尝试冻结端点配置，必须预先注册所有输入回调。注册操作完整加锁；setup 期间的软停会取消启动；request_stop 后必须完成 stop 才能重新启动。配置参数错误返回 invalid_configuration，接收失败通过 receive_failed/last_error 诊断，不引入 Fast DDS 日志依赖。每个通信端点有自己的有界队列与工作线程；`stop()` 丢弃排队消息并等待在途任务，回调内只能请求停止。发送成功不是业务 ACK；ACK、重试、去重、会话、配置重放与租约由应用实现。详细规则见 [运行手册](docs/app-guide/RUNTIME.md)。
 
 ## 代码与文档入口
 
@@ -32,14 +32,16 @@
 | 文档导航 | [三条阅读路线](docs/README.md)：工程配置、应用接入、中间件维护。 |
 | 验证执行 / 能力边界 | [验证方法](docs/development/TESTING.md) / [支持范围](docs/reference/SUPPORT.md)。 |
 
+草稿以不可变 .revisions 快照和 project.cm.json 原子入口保存，允许未完成配置重新进入 GUI；生成仍执行完整校验。四个示例 ID 独立，模型拒绝无部署 App、Windows 保留工程名及非有限 JSON 数值。dependencies.lock.json 是 CMake/Python/交付版本源；schema 公共 definitions 单点维护，UI 使用 catalogue 的默认值和映射。
+
 文档按当前产品组织，不保留旧方案、开发过程或重复的阶段性结论。操作指南写明工作目录、前提、产物、错误处理和下一步；随包手册不能依赖仓库外页面才能完成接入。
 
 ## 验证与未决边界
 
-公共外部 SDK 工作流通过 65 项 Python 回归、Fast DDS 5 项与 vSomeIP 6 项 CTest、三种模式的手册示例构建；GUI 路径、分组/类型命名和 binary 配置/实际生成通过浏览器验证，Linux 隔离网络完成 binary 三进程双向通信与订阅重启。binary 有 Linux/Windows 多进程及 ARM 交叉编译证据，当前 binary 未完成 ARM 实机验收。vSomeIP 有 ARM → Windows TCP/UDP 及重启实测；类型化 Fast DDS 有受控 SHM 和板端停止验证。这些证据不能互相替代。
+已有专项证据包括 GUI 路径、分组/类型命名和 binary 配置/实际生成的浏览器验证，Linux 隔离网络完成 binary 三进程双向通信与订阅重启。binary 有 Linux/Windows 多进程及 ARM 交叉编译证据，当前 binary 未完成 ARM 实机验收。vSomeIP 有 ARM → Windows TCP/UDP 及重启实测；类型化 Fast DDS 有受控 SHM 和板端停止验证。这些证据不能互相替代。
 
 无版本命名已验证 typed/vSomeIP native 构建、固定编码与 GUI 单版本冲突行为；没有由此推断 Windows/ARM/板端重验。宿主 WSL UDP-only 大消息差异尚未定位；隔离网络已通过。当前无 Data-sharing 实际路径或完整 AP 符合性证明。
 
 公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。binary 目录精简验证包含受控包重新生成、手改拒绝和模式切换；native 三种模式手册编译、binary 隔离网络收发与订阅重启通过。端点代码和有效 QoS/路由与精简前保持一致，Windows/ARM/板端未因此重验。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
 
-候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
+工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。当前公开版通过外部 SDK 配置运行的结果为 72 项 Python、binary/typed/vSomeIP/QoS 四组 CTest（6/6、6/6、7/7、1/1）及三模式随包手册构建通过；新增修改未做 Windows、ARM/板端、跨机或完整浏览器重验。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。

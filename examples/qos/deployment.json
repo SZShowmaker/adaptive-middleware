@@ -136,5 +136,8 @@
         "qos_demo"
       ]
     }
+  },
+  "fastdds": {
+    "payload_mode": "typed"
   }
 }

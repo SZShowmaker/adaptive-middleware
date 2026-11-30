@@ -1,3 +1,4 @@
+include("${CMAKE_CURRENT_LIST_DIR}/Versions.cmake")
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/Binding.cmake" OPTIONAL)
 if(NOT DEFINED AMW_BINDING)
@@ -38,7 +39,7 @@ if(AMW_BINDING STREQUAL "vsomeip")
     message(FATAL_ERROR "Add AmwKit before loading an external vSomeIP SDK")
   endif()
   set(vsomeip3_DIR "${AMW_BUNDLED_SDK}/lib/cmake/vsomeip3")
-  find_package(vsomeip3 3.6.4 EXACT CONFIG REQUIRED PATHS "${vsomeip3_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+  find_package(vsomeip3 ${AMW_vsomeip_VERSION} EXACT CONFIG REQUIRED PATHS "${vsomeip3_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
   set_property(TARGET vsomeip3 PROPERTY IMPORTED_GLOBAL TRUE)
 else()
 # Do not accidentally satisfy these dependencies from a developer's machine.
@@ -56,9 +57,9 @@ else()
 endif()
 set(fastdds_SHARED_LIBS ON)
 set(fastcdr_SHARED_LIBS ON)
-find_package(fastcdr 2.3.6 EXACT CONFIG REQUIRED PATHS "${fastcdr_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_package(fastcdr ${AMW_fastcdr_VERSION} EXACT CONFIG REQUIRED PATHS "${fastcdr_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(foonathan_memory CONFIG REQUIRED PATHS "${foonathan_memory_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
-find_package(fastdds 3.6.2.0 EXACT CONFIG REQUIRED PATHS "${fastdds_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_package(fastdds ${AMW_fastdds_VERSION} EXACT CONFIG REQUIRED PATHS "${fastdds_DIR}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 # SDK export macros contain TARGET_EXISTS checks. Keep imported targets visible
 # to parent-directory consumers of amw::fastdds, including diagnostic programs
 # that include its backend header. Otherwise Windows silently drops dllimport.

@@ -175,12 +175,12 @@ Result 有 `code`、`detail`，显式 bool 转换仅在 code 为 ok 时为真。
 | Code | 当前常见位置与含义 |
 |---|---|
 | ok | 本次操作成功，含义由操作决定；发布成功仅表示接纳。 |
-| not_running | 发布端点未接纳消息，或使用空发布句柄。 |
+| not_running | 发布端点未接纳消息、空发布句柄，或 setup 期间收到 request_stop 而取消启动。 |
 | queue_full | reject 策略下队列样本数或估算字节数达到限制。 |
 | invalid_sample | 类型校验失败、非法浮点/枚举/边界，或样本超过队列字节预算。 |
-| transport_error | start 捕获的配置/资源异常，或后端写入失败；后者通常反映在 send_failed。 |
+| transport_error | start 捕获的绑定/资源异常，或后端写入失败；后者通常反映在 send_failed。 |
 | would_deadlock | 本 Runtime 回调内调用 start/stop；stop 已发起停止请求但未完成等待。 |
-| invalid_configuration | 已声明的枚举项；当前实现没有统一使用它返回所有配置错误。 |
+| invalid_configuration | start 检出的缺失回调、无效端点/网络参数，或软停后未完成 stop 就请求重启。 |
 
 构造 App、注册回调和底层内存分配仍可能抛 C++ 异常；不要把 Result 理解成所有接口都 noexcept。业务入口应捕获 std::exception 记录原因，并安排清理。start 失败后不要继续当作正常运行去发布。
 
@@ -201,8 +201,9 @@ int matched = app.runtime.matches("perception.frame");
 | accepted | 队列接纳次数；不等于网络送达。 |
 | replaced | 为接纳新样本而丢弃的旧样本数。 |
 | rejected | 拒绝接纳与停止时丢弃的待处理样本都会计入。 |
-| sent / send_failed | 发送线程的 DDS write 成功/失败次数。 |
+| sent / send_failed | 发送线程的绑定 write 成功/失败次数；SOME/IP notify 无送达返回值。 |
 | received | 接收侧队列接纳次数，不等于所有到达网卡的数据量。 |
+| receive_failed / last_error | 绑定接收失败次数 / 最近一次本地发送、接收转换或回调失败描述（最多 512 字节）。 |
 | delivered / callback_failed | 业务回调正常返回/抛异常的次数。 |
 | queue_high_water | 队列历史最大样本数。 |
 | queued_bytes | 当前排队消息的估算内存，不包含全部 DDS 缓存或业务持有样本。 |
@@ -236,3 +237,15 @@ matches 是当前端点 DDS 匹配数。匹配存在不代表对方算法正常�
 公共头文件还暴露 Event、Policy、NetworkBinding、Writer、Reader，以及 Runtime 的 add_publisher/add_subscription/expect_subscription。这些用于生成实现或中间件扩展。使用本生成包时由工具配置它们，业务不需要手工增删端点；不要修改某个局部 Policy 对象并期望已运行 App 自动变更策略。
 
 新增协议绑定、动态发现 API 或请求应答能力时，应由中间件层统一定义语义并更新手册，不能把现有发布成功当作请求已完成。
+
+## 接收失败诊断
+
+以下是代码片段，`app` 为已构造的生成 App，端点键从 `metadata/routes.json` 查询：
+
+```cpp
+auto metrics = app.runtime.metrics("perception.frame");
+// metrics.receive_failed：绑定取样/转换失败次数。
+// metrics.last_error：最近一次本地失败，最多 512 字节；并非完整历史。
+```
+
+Fast DDS 无需链接 AMW 日志模块。计数与最近错误在 stop/start 间保留，错误不会阻止后续有效样本处理；发送成功及 sent 指标均不代表业务送达。完整含义见 [运行语义](RUNTIME.md)。
