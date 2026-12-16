@@ -57,4 +57,4 @@
 
 本次本机回归：72 项 Python 测试通过（含 HTTP 和 Node 预览对比）；binary/typed/vSomeIP/QoS 的 CTest 分别为 6/6、6/6、7/7、1/1；三模式生成包的手册示例编译通过；文档及 schema 同步检查通过。
 
-证据保存在被忽略的 `out/verification/regression/summary.json` 及分步日志。命令见 [验证方法](TESTING.md)。本次没有 Windows、ARM/板端或跨机重验；浏览器环境缺少 Playwright，完整浏览器操作未重跑，Node/HTTP 测试不能替代该证据。
+证据保存在被忽略的 `out/verification/regression/summary.json` 及分步日志。命令见 [验证方法](TESTING.md)。本次没有 Windows、ARM/板端或跨机重验；浏览器交互测试单独运行，覆盖范围见 [GUI 验证记录](../reference/SUPPORT.md)。

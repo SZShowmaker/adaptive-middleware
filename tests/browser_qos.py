@@ -6,6 +6,7 @@ import sys
 import time
 import urllib.request
 from playwright.sync_api import sync_playwright
+from browser_helpers import choose_output_type
 
 ROOT=Path(__file__).resolve().parents[1]
 server=subprocess.Popen([sys.executable,str(ROOT/'amw'),'gui','--port','18768'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
@@ -85,6 +86,30 @@ try:
         evidence=ROOT/'out/browser-qos';evidence.mkdir(parents=True,exist_ok=True)
         page.screenshot(path=str(evidence/'qos-editor.png'),full_page=True)
         page.locator('#cancel').click()
+        # A new binary project must not inherit references to another project's
+        # flow controllers or a typed reliable/discard policy.
+        sys.path.insert(0,str(ROOT/'tools'))
+        from amw_tool.model import read_bundle
+        source=read_bundle(ROOT/'examples/qos/project.cm.json')
+        page.locator('#projectFile').set_input_files({'name':'qos.amw.json','mimeType':'application/json','buffer':json.dumps(source).encode()})
+        page.wait_for_function("model.project.project_id==='qos_demo'")
+        page.once('dialog',lambda d:d.accept('fresh_binary'))
+        page.click('#newProject')
+        assert page.locator('#payloadMode').inner_text()=='Fast DDS · Binary · 1 MiB'
+        assert page.evaluate('model.deployment.transport')==source['deployment']['transport']
+        page.click('#undo')
+        assert page.evaluate('model')==source
+        page.click('#redo')
+        page.locator('#file').set_input_files(str(ROOT/'examples/demo/types/messages.cmtypes.json'))
+        apply()
+        page.once('dialog',lambda d:d.accept('sensor'))
+        page.click('#addApp')
+        page.get_by_text('增加输出',exact=True).click()
+        page.fill('#outputMessage','frame')
+        choose_output_type(page,'demo.Frame@1.0.0')
+        apply()
+        page.click('#validate')
+        page.wait_for_function("document.getElementById('status').textContent==='校验通过'")
         assert not errors,errors
         browser.close()
         print('PASS: defaults, no-op apply, validation retry, enums/numbers/durations/lists, dependencies, undo/redo, policy assignment, group QoS, effective parity, generation and save')

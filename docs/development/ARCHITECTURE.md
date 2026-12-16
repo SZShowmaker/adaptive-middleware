@@ -29,7 +29,7 @@
 | Fast DDS typed | DTO、IDL、Gen 类型支持、转换和 App 接口 | DTO → CM 队列 → DDS 类型转换/序列化 → SHM/UDP |
 | vSomeIP | DTO、SOME/IP 编码、数字标识和配置 | DTO → CM 队列 → SOME/IP 载荷 → 绑定传输 |
 
-binary 只生成 `apps.hpp` 与各 App 的端点/QoS 文件，不保留空的 `apps.cpp`、`types.hpp`、`qos.hpp`。不生成业务 DTO、IDL、TypeObject 或递归转换；详细类型库仍参与工程设计与引用检查。固定字节类型支持由运行库维护，应用负责业务编解码。仅支持 XCDR1，无 key、无 Data-sharing；默认载荷上限 1MiB，可配 1～16MiB，历史内存默认 dynamic_reusable。
+binary 只生成 `apps.hpp` 与各 App 的端点/QoS 文件，不保留空的 `apps.cpp`、`types.hpp`、`qos.hpp`。不生成业务 DTO、IDL、TypeObject 或递归转换；详细类型库仍参与工程设计与引用检查。固定字节类型支持由运行库维护，应用负责业务编解码。仅支持 XCDR1，无 key、无 Data-sharing；默认载荷上限 1MiB，可配 1 字节至 16 MiB，历史内存默认 dynamic_reusable。
 
 typed/vSomeIP 的 `types.hpp` 集中定义版本化类型和无版本公开别名，嵌套字段及 App 签名使用别名；模型拒绝同一类型 ID 的多版本和生成名称冲突。版本仍属于配置和线上身份，别名不自动提供协议兼容。
 

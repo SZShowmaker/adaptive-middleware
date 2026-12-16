@@ -13,7 +13,7 @@
 工程统一选择 Fast DDS 或 vSomeIP。公共 CM 的队列、线程、启停、Result 和指标与绑定分离；当前是静态发布订阅，无 Method/Field、动态服务选择或完整 ara::com 接口。
 
 - **Fast DDS 默认 binary**：公共 `Bytes/BinaryPublisher`，固定 `amw::wire::BytesV1` 类型；各 App 端点实现独立编译；binary 只生成 apps.hpp 和 endpoints/，不保留 apps.cpp/types.hpp/qos.hpp 占位文件。有效 QoS 快照独立输出，不为生成元数据渲染多余 C++。业务 JSON 类型仍需定义和校验，但不生成业务 DTO/IDL/TypeObject/递归转换。应用负责布局、解析和业务协议。
-- binary 默认载荷上限 1MiB，允许 1～16MiB；队列按容器及 capacity 计费。仅 XCDR1，支持 UDP/普通 SHM，不支持 Data-sharing 或强制类型验证；Reliable 端点要求 `overflow=reject`。
+- binary 默认载荷上限 1MiB，允许 1 字节至 16 MiB；队列按容器及 capacity 计费。仅 XCDR1，支持 UDP/普通 SHM，不支持 Data-sharing 或强制类型验证；Reliable 端点要求 `overflow=reject`。
 - **Fast DDS typed 显式选择**：生成 DTO、IDL 和转换，调用 Gen。仓库默认 CLI demo 明确为 typed，不代表新工程默认也是 typed。
 - **vSomeIP 使用类型化接口**：输出独立选择 UDP/TCP；节点、SD、数字标识和载荷契约独立于 DDS QoS。外部互通需遵守明确的编码约定；同机 IPC 不证明跨机网络协议。
 - typed/vSomeIP 的 `types.hpp` 集中生成无版本公开别名，嵌套字段和 App 签名使用别名；一个类型 ID 在工程中只允许一个版本。配置、内部定义和线上身份保留版本，别名不是兼容性保证。
@@ -32,6 +32,8 @@
 | 文档导航 | [三条阅读路线](docs/README.md)：工程配置、应用接入、中间件维护。 |
 | 验证执行 / 能力边界 | [验证方法](docs/development/TESTING.md) / [支持范围](docs/reference/SUPPORT.md)。 |
 
+工程栏显示绑定、接口模式和 binary 消息上限，可直接进入配置。新工程采用 Fast DDS binary，仅沿用 transport，使用空的 state 默认策略。QoS 表单按参数目录锁定 binary 固定值，按端点策略和可靠性提示冲突，用户可预览并修正，应用前可取消。typed 隐藏字节上限。
+
 草稿以不可变 .revisions 快照和 project.cm.json 原子入口保存，允许未完成配置重新进入 GUI；生成仍执行完整校验。四个示例 ID 独立，模型拒绝无部署 App、Windows 保留工程名及非有限 JSON 数值。dependencies.lock.json 是 CMake/Python/交付版本源；schema 公共 definitions 单点维护，UI 使用 catalogue 的默认值和映射。
 
 文档按当前产品组织，不保留旧方案、开发过程或重复的阶段性结论。操作指南写明工作目录、前提、产物、错误处理和下一步；随包手册不能依赖仓库外页面才能完成接入。
@@ -44,4 +46,4 @@
 
 公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。binary 目录精简验证包含受控包重新生成、手改拒绝和模式切换；native 三种模式手册编译、binary 隔离网络收发与订阅重启通过。端点代码和有效 QoS/路由与精简前保持一致，Windows/ARM/板端未因此重验。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
 
-工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。当前公开版通过外部 SDK 配置运行的结果为 72 项 Python、binary/typed/vSomeIP/QoS 四组 CTest（6/6、6/6、7/7、1/1）及三模式随包手册构建通过；新增修改未做 Windows、ARM/板端、跨机或完整浏览器重验。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
+工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。当前公开版通过外部 SDK 配置运行的结果为 72 项 Python、binary/typed/vSomeIP/QoS 四组 CTest（6/6、6/6、7/7、1/1）及三模式随包手册构建通过；Linux Chromium 的 10 个浏览器脚本通过，覆盖载荷模式、新建工程、策略冲突修正和生成交付。新增修改未做 Windows、ARM/板端或跨机重验。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。

@@ -64,30 +64,100 @@ function qosEffective(catalog,scope,policy,overrides,deployment=model.deployment
  }
  return Object.assign(values,overrides||{});
 }
-async function openQos(initialInstance=null,initialEndpoint=null){
+function instanceEndpoints(instance){
+ const app=model.project.apps.find(a=>a.id===instance.app),endpoints=[];
+ for(const direction of ['provides','requires']){
+  for(const port of app?.[direction]||[]){
+   for(const event of service(port.interface)?.events||[]){
+    if(direction==='provides'||port.events.includes(event.id))endpoints.push({key:port.id+'.'+event.name,direction});
+   }
+  }
+ }
+ return endpoints;
+}
+// Only the directions assigned to this template determine its queue requirements.
+function binaryPolicyRules(catalog,draft){
+ const scopes=new Map(),fixes=[],reliable=new Set();
+ for(const instance of draft.instances){
+  for(const {key,direction} of instanceEndpoints(instance)){
+   const id=instance.event_policies?.[key]||instance.policy;
+   if(!scopes.has(id))scopes.set(id,new Set());
+   scopes.get(id).add(direction==='provides'?'writer':'reader');
+  }
+ }
+ for(const [id,policy] of Object.entries(draft.policies)){
+  const directions=scopes.get(id)||['writer','reader'];
+  for(const sc of ['topic',...directions]){
+   const overrides=policy.dds?.[sc];
+   for(const [key,value] of Object.entries(catalog.binary_fixed)){
+    if(Object.hasOwn(overrides||{},key)&&!qosEqual(overrides[key],value)){
+     fixes.push({label:id+' · '+qosScopeNames[sc]+' · '+key+' → '+value,apply:()=>delete overrides[key]});
+    }
+   }
+   if(sc!=='topic'&&qosEffective(catalog,sc,policy,undefined,draft)['reliability.kind']==='reliable')reliable.add(id);
+  }
+  const required=catalog.binary_reliable_overflow;
+  if(reliable.has(id)&&(policy.overflow??catalog.legacy_defaults.overflow)!==required){
+   fixes.push({label:id+' · 可靠端点的队列溢出策略 → '+required,apply:()=>policy.overflow=required});
+  }
+ }
+ return {fixes,reliable};
+}
+async function openQos(initialInstance=null,initialView='policies'){
  try{
   qosCataloguePromise??=fetch('/api/qos-catalog').then(r=>{if(!r.ok)throw Error('无法加载 QoS 参数说明');return r.json()}).catch(e=>{qosCataloguePromise=null;throw e});
   const catalog=await qosCataloguePromise,draft=clone(model.deployment),startedRevision=revision;
   const body=el('div'),toolbar=el('div',undefined,'row'),area=el('div'),error=el('p',undefined,'error');error.id='qosError';error.setAttribute('role','alert');
-  const view=select([['policies','消息策略模板'],['global','项目网络与默认 QoS'],['instances','实例与消息策略分配']]);view.id='qosView';view.setAttribute('aria-label','QoS 配置范围');view.value=initialInstance?'instances':'policies';
+  const view=select([['policies','消息策略模板'],['global','项目网络与默认 QoS'],['instances','实例与消息策略分配']]);view.id='qosView';view.setAttribute('aria-label','QoS 配置范围');view.value=initialInstance?'instances':initialView;
   const name=select(Object.keys(draft.policies).map(x=>[x,x]));name.id='qosPolicy';name.setAttribute('aria-label','策略模板');
   const scope=select(Object.entries(qosScopeNames));scope.id='qosScope';scope.setAttribute('aria-label','DDS 实体');scope.value='writer';
   const search=el('input');search.placeholder='搜索参数名称 / DDS 名称';search.setAttribute('aria-label','搜索 QoS 参数');
-  let selectedInstance=initialInstance||draft.instances[0]?.id,selectedEndpoint=initialEndpoint||'',filter='';
-  toolbar.append(view);body.append(el('p','所有参数均有默认值。按需修改，或恢复继承值；应用后保存工程，再校验并生成 AmwKit。'),toolbar,area,error);
+  let selectedInstance=initialInstance||draft.instances[0]?.id,selectedEndpoint='',filter='';
+  const mode=el('strong',undefined,'mode-note'),conflict=el('div',undefined,'mode-conflict');
+  conflict.setAttribute('role','status');
+  toolbar.append(view,mode);body.append(toolbar,area,error,conflict);
+  function updateRules(){
+   mode.textContent=modeLabel(draft);
+   const binary=usesBinary(draft);
+   const {fixes,reliable}=binary?binaryPolicyRules(catalog,draft):{fixes:[],reliable:new Set()};
+   const overflow=area.querySelector('[aria-label="overflow"]');
+   if(overflow){
+    const required=reliable.has(name.value);
+    for(const option of overflow.options)option.disabled=required&&option.value!==catalog.binary_reliable_overflow;
+    area.querySelector('#resetOverflow').disabled=required;
+    area.querySelector('#overflowHint').hidden=!required;
+   }
+   conflict.replaceChildren();conflict.hidden=!fixes.length;
+   $('apply').disabled=!!fixes.length;
+   if(!fixes.length)return;
+   const list=el('ul'),repair=el('button','按 binary 要求修正');
+   for(const fix of fixes)list.append(el('li',fix.label));
+   repair.onclick=()=>{for(const fix of fixes)fix.apply();draw()};
+   conflict.append(el('strong','以下策略与 binary 冲突，请调整或修正后再应用'),list,repair);
+  }
   function scopedEditor(parent,sc,store,inherited){
    const fields=catalog.fields.filter(f=>f.scopes.includes(sc)),groups=new Map();
    const controls=[];
    function live(){return {...inherited,...store}}
-   function refresh(){const values=live();for(const {f,inputs,badge}of controls){const enabled=!f.active_when||Object.entries(f.active_when).every(([k,v])=>values[k]===v);inputs.disabled=!enabled;badge.textContent=(f.key in store?'已自定义':'继承默认值')+(enabled?'':' · 当前模式不使用此项');}}
+   function refresh(){
+    const values=live();
+    for(const {f,inputs,badge}of controls){
+     const fixed=usesBinary(draft)&&Object.hasOwn(catalog.binary_fixed,f.key);
+     const sharing=f.key.startsWith('data_sharing.')||f.key==='thread.data_sharing_listener';
+     const inactive=(usesBinary(draft)&&sharing)||(f.active_when&&Object.entries(f.active_when).some(([k,v])=>values[k]!==v));
+     inputs.disabled=fixed||!!inactive;
+     const reason=fixed?'binary 仅支持 '+catalog.binary_fixed[f.key]:inactive?'当前模式不使用此项':'';
+     badge.textContent=(f.key in store?'已自定义':'继承默认值')+(reason?' · '+reason:'');
+    }
+   }
    for(const f of fields){
     const category={standard:'DDS 标准 QoS',extension:'Fast DDS 扩展',xtypes:'DDS 类型扩展'}[f.category];
     if(!groups.has(category)){const d=el('details'),sum=el('summary',category);d.open=true;d.append(sum);parent.append(d);groups.set(category,d)}
     const row=el('div',undefined,'qos-field');row.dataset.qosKey=f.key;row.dataset.qosScope=sc;row.dataset.search=(f.label+' '+f.key+' '+category).toLowerCase();
     const title=el('div',undefined,'row'),badge=el('small'),reset=el('button','恢复继承');reset.type='button';reset.setAttribute('aria-label',f.key+' 恢复继承');
     const inputs=el('fieldset');inputs.className='qos-inputs';
-    function drawControl(){inputs.replaceChildren(qosControl(f.schema,live()[f.key],v=>{store[f.key]=v;refresh()},f.key));}
-    reset.onclick=()=>{delete store[f.key];drawControl();refresh()};
+    function drawControl(){inputs.replaceChildren(qosControl(f.schema,live()[f.key],v=>{store[f.key]=v;refresh();if(f.key==='reliability.kind')updateRules()},f.key));}
+    reset.onclick=()=>{delete store[f.key];drawControl();refresh();updateRules()};
     title.append(el('strong',f.label),badge,reset);row.append(title,el('small',f.key),inputs);
     if(f.help)row.append(el('p',f.help,'muted'));
     row.append(el('small','继承值：'+JSON.stringify(inherited[f.key])));groups.get(category).append(row);controls.push({f,inputs,badge});drawControl();
@@ -108,7 +178,13 @@ async function openQos(initialInstance=null,initialEndpoint=null){
    reset.onclick=()=>{draft.policies[name.value]={};draw()};actions.append(id,add,copy,remove,reset);
    const queue=el('details');queue.append(el('summary','中间件队列（与 DDS 历史缓存独立）'));
    for(const [key,label,schema]of [['queue_samples','队列样本上限',{type:'integer',minimum:1,maximum:65536}],['queue_bytes','队列字节上限',{type:'integer',minimum:1,maximum:1073741824}],['overflow','队列溢出策略',{enum:['discard_oldest','reject']}]]){
-    const row=el('label',label),reset=el('button','恢复默认');reset.onclick=()=>{delete policy[key];draw()};row.append(qosControl(schema,policy[key]??catalog.legacy_defaults[key],v=>policy[key]=v,key),reset);queue.append(row);
+    const row=el('label',label),reset=el('button','恢复默认');reset.onclick=()=>{delete policy[key];draw()};
+    row.append(qosControl(schema,policy[key]??catalog.legacy_defaults[key],v=>{policy[key]=v;if(key==='overflow')updateRules()},key),reset);queue.append(row);
+    if(key==='overflow'){
+     reset.id='resetOverflow';
+     const hint=el('small','binary 可靠端点必须拒绝新样本（reject），避免丢弃已入队的消息。');
+     hint.id='overflowHint';queue.append(hint);
+    }
    }
    // Old policy fields remain readable, but new changes use explicit entity scopes.
    scope.replaceChildren(...['topic','writer','reader'].map(s=>new Option(qosScopeNames[s],s)));scope.value=scope.dataset.lastEndpoint||'writer';scope.onchange=()=>{scope.dataset.lastEndpoint=scope.value;draw()};
@@ -123,8 +199,26 @@ async function openQos(initialInstance=null,initialEndpoint=null){
   }
   function drawGlobal(){
    const payload=el('details');payload.open=true;payload.append(el('summary','Fast DDS 载荷与单条消息上限'));
-   const defaults=catalog.fastdds_defaults;
-   payload.append(el('p','binary：只传字节，由应用管理结构、布局和版本；typed：保留旧的 DTO/逐字段编码。切换后全部应用必须重新生成、适配和编译。binary 支持普通 SHM，Data-sharing 必须关闭；可靠端点的 CM 队列必须选择 reject。','muted'),qosControl(catalog.fastdds_schema,{...defaults,...draft.fastdds},v=>draft.fastdds=v,'fastdds'));area.append(payload);
+   const defaults=catalog.fastdds_defaults,fields=catalog.fastdds_schema.properties;
+   const selector=el('label','载荷模式');
+   selector.append(qosControl(fields.payload_mode,draft.fastdds?.payload_mode??defaults.payload_mode,v=>{
+    const limit=payload.querySelector('input');
+    if(limit&&!limit.reportValidity()){
+     selector.querySelector('select').value='binary';
+     return;
+    }
+    draft.fastdds={...draft.fastdds,payload_mode:v};draw();
+   },'fastdds.payload_mode'));
+   payload.append(selector,el('p','切换字节和业务类型接口后，请重新生成、适配并编译所有应用。','muted'));
+   if(usesBinary(draft)){
+    const limit=el('label','单条消息上限（字节）');
+    limit.append(qosControl(fields.max_payload_bytes,draft.fastdds?.max_payload_bytes??defaults.max_payload_bytes,v=>{
+     draft.fastdds={...draft.fastdds,max_payload_bytes:v};mode.textContent=modeLabel(draft);
+    },'fastdds.max_payload_bytes'));
+    limit.querySelector('input').required=true;
+    payload.append(limit,el('p','应用自行编解码。仅支持 XCDR1，可启用普通 SHM。Data-sharing 和强制类型验证关闭，可靠端点要求队列选择 reject。','muted'));
+   }else payload.append(el('p','按类型库生成业务 DTO 和编码。单条消息字节上限仅在 binary 下生效。','muted'));
+   area.append(payload);
    const network=el('details');network.append(el('summary','网络与发现地址'));network.open=true;
    const schema=catalog.transport_schema;
    network.append(el('p','domain：DDS 域；shared_memory：启用普通共享内存传输；interface_address：本机 IPv4，空值不限制网卡；peers：初始发现对端 IPv4。','muted'),qosControl(schema,draft.transport,v=>draft.transport=v,'transport'));area.append(network);
@@ -134,11 +228,10 @@ async function openQos(initialInstance=null,initialEndpoint=null){
    if(!draft.instances.length){area.append(el('p','先添加 App，工具会建立默认实例。'));return}
    const picker=select(draft.instances.map(i=>[i.id,i.id+' · '+i.app]));picker.id='qosInstance';picker.setAttribute('aria-label','部署实例');picker.value=selectedInstance;
    if(!picker.value)picker.selectedIndex=0;selectedInstance=picker.value;picker.onchange=()=>{selectedInstance=picker.value;selectedEndpoint='';draw()};
-   const instance=draft.instances.find(i=>i.id===selectedInstance),app=model.project.apps.find(a=>a.id===instance.app);
+   const instance=draft.instances.find(i=>i.id===selectedInstance);
    const assigned=select(Object.keys(draft.policies).map(p=>[p,p]));assigned.setAttribute('aria-label','实例默认策略');assigned.value=instance.policy;assigned.onchange=()=>{instance.policy=assigned.value;draw()};
    area.append(el('label','部署实例'),picker,el('label','实例默认消息策略'),assigned);
-   const endpoints=[];
-   for(const direction of ['provides','requires'])for(const port of app?.[direction]||[])for(const event of service(port.interface)?.events||[])if(direction==='provides'||port.events.includes(event.id))endpoints.push({key:port.id+'.'+event.name,direction});
+   const endpoints=instanceEndpoints(instance);
    const endpointPicker=select([['','实例分组 QoS'],...endpoints.map(e=>[e.key,(e.direction==='provides'?'输出 ':'输入 ')+e.key])]);endpointPicker.id='qosEndpoint';endpointPicker.setAttribute('aria-label','实例消息端点');endpointPicker.value=selectedEndpoint;endpointPicker.onchange=()=>{selectedEndpoint=endpointPicker.value;draw()};area.append(el('label','端点策略覆盖 / 实例 QoS'),endpointPicker);
    if(selectedEndpoint){
     const override=select([['','继承实例默认策略：'+instance.policy],...Object.keys(draft.policies).map(p=>[p,p])]);override.setAttribute('aria-label','端点策略覆盖');override.value=instance.event_policies?.[selectedEndpoint]||'';
@@ -148,7 +241,7 @@ async function openQos(initialInstance=null,initialEndpoint=null){
    }
    instance.qos??={};groupEditor(area,instance.qos,draft.qos||{});
   }
-  function draw(){area.replaceChildren();error.textContent='';if(view.value==='policies')drawPolicy();else if(view.value==='global')drawGlobal();else drawInstances();}
+  function draw(){area.replaceChildren();error.textContent='';if(view.value==='policies')drawPolicy();else if(view.value==='global')drawGlobal();else drawInstances();updateRules()}
   name.onchange=draw;view.onchange=draw;draw();
   modal('QoS、默认策略与网络配置',body,async()=>{
    error.textContent='';
@@ -161,6 +254,6 @@ async function openQos(initialInstance=null,initialEndpoint=null){
    for(const i of draft.instances){prune(i.qos);if(i.qos&&Object.keys(i.qos).length===0)delete i.qos;if(i.event_policies&&Object.keys(i.event_policies).length===0)delete i.event_policies}
    if(!qosEqual(draft,model.deployment))change(()=>model.deployment=draft);
    report('QoS 配置已应用；生成前请校验完整工程');
-  });
+  },()=>conflict.hidden);
  }catch(e){report(e.message,true)}
 }

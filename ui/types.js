@@ -59,7 +59,10 @@ function editType(original=null) {
  const enumerators=el('textarea');enumerators.dataset.field='enumerators';enumerators.placeholder='每行一个枚举成员，例如 Unknown、Vehicle（各占一行）';enumerators.value=(original?.enumerators??[]).join('\n');body.append(enumerators);
  function show(){members.hidden=add.hidden=kind.value!=='struct';enumerators.hidden=kind.value!=='enum';}
  kind.onchange=show;for(const f of original?.fields??[{id:1,name:'',type:'uint32'}])addField(f);show();
- body.append(el('p','同一项目中，每个类型 ID 只允许一个版本。版本用于协议追踪，生成的公开类型名不带版本后缀。修改结构或版本需同步更新引用和收发双方。','muted'));
+ body.append(el('p',usesBinary(model.deployment)
+  ?'Binary 模式下类型仅描述业务契约，不生成业务 DTO。应用通过 Bytes 收发，自行编码和解析。'
+  :'Typed 模式生成业务 DTO，公开类型名不带版本后缀。','mode-note'));
+ body.append(el('p','同一项目中，每个类型 ID 只允许一个版本。修改结构或版本需同步更新引用和收发双方。','muted'));
  modal(original?'编辑消息类型':'新建消息类型',body,async()=>{
   const type={id:id.value.trim(),version:version.value.trim(),kind:kind.value};
   if(description.value)type.description=description.value;

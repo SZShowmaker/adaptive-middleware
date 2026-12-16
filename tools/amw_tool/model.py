@@ -252,10 +252,7 @@ def validate(bundle):
             effective=e['qos'];scope='writer' if e['direction']=='provides' else 'reader'
             where=iid+'.'+e['key']
             if binary(dep):
-                if effective['data_sharing.kind']!='off':fail(where,'binary mode supports SHM Transport, not Data-sharing; select off')
-                if effective['representation.kinds']!=['xcdr1'] or e['topic_qos']['representation.kinds']!=['xcdr1']:fail(where,'binary mode requires xcdr1 representation')
-                if scope=='reader' and effective.get('type_consistency.force_type_validation'):fail(where,'binary mode has no business TypeObjects; force_type_validation must be false')
-                if effective['reliability.kind']=='reliable' and e['policy']['overflow']!='reject':fail(where,'binary reliable endpoints require overflow=reject; DDS reliability does not protect the CM queue')
+                qos.check_binary_endpoint(e,where,fail)
             if e['topic'] in topics and topics[e['topic']]!=e['topic_qos']:fail(where,'same local Topic has conflicting Topic QoS')
             topics[e['topic']]=e['topic_qos']
             if scope=='writer' and effective['publish_mode.flow_controller'] not in controller_names:fail(where,'unknown flow controller')

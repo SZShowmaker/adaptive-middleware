@@ -24,16 +24,71 @@ try:
             page.locator('#deployment').click();page.locator('#qosView').select_option('global')
         def apply():
             page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
+        def field(key):
+            return page.get_by_label(key,exact=True)
+        mode=page.locator('#payloadMode')
+        assert mode.inner_text()=='Fast DDS · Binary · 1 MiB'
+        page.locator('#newType').click()
+        assert '不生成业务 DTO' in page.locator('#dialogBody').inner_text()
+        page.locator('#cancel').click()
+        messages=[]
+        page.once('dialog',lambda d:(messages.append(d.message),d.dismiss()))
+        page.select_option('#binding','vsomeip')
+        assert 'Bytes' in messages[0] and 'vSomeIP · Typed' in messages[0]
+        assert page.evaluate('JSON.stringify(model)')==original
+        page.click('#deployment')
+        assert field('data_sharing.kind').is_disabled()
+        assert field('data_sharing.directory').is_disabled()
+        assert field('representation.kinds[0]').is_disabled()
+        page.select_option('#qosScope','reader')
+        assert field('type_consistency.force_type_validation').is_disabled()
+        page.select_option('#qosScope','topic')
+        assert field('representation.kinds[0]').is_disabled()
+        field('reliability.kind').select_option('reliable')
+        assert page.locator('#apply').is_disabled()
+        assert 'reject' in page.locator('.mode-conflict').inner_text()
+        page.get_by_role('button',name='按 binary 要求修正').click()
+        page.get_by_text('中间件队列（与 DDS 历史缓存独立）',exact=True).click()
+        assert field('overflow').input_value()=='reject'
+        discard=field('overflow').locator('option[value=discard_oldest]')
+        assert discard.evaluate('option=>option.disabled')
+        field('reliability.kind').select_option('best_effort')
+        assert not discard.evaluate('option=>option.disabled')
+        page.click('#cancel')
+        assert page.evaluate('JSON.stringify(model)')==original
         global_settings()
         assert page.get_by_label('fastdds.payload_mode',exact=True).input_value()=='binary'
         assert page.get_by_label('fastdds.max_payload_bytes',exact=True).input_value()=='1048576'
         apply();assert page.evaluate('JSON.stringify(model)')==original
         global_settings();page.get_by_label('fastdds.max_payload_bytes',exact=True).fill('65556');apply()
         assert page.evaluate('model.deployment.fastdds.max_payload_bytes')==65556
+        assert mode.inner_text()=='Fast DDS · Binary · 65556 B'
         page.locator('#undo').click();assert page.evaluate('JSON.stringify(model)')==original
         page.locator('#redo').click()
-        global_settings();page.get_by_label('fastdds.payload_mode',exact=True).select_option('typed');apply()
+        mode.click();field('fastdds.payload_mode').select_option('typed')
+        assert not field('fastdds.max_payload_bytes').count()
+        page.select_option('#qosView','policies')
+        field('data_sharing.kind').select_option('auto')
+        field('representation.kinds[0]').select_option('xcdr2')
+        page.select_option('#qosScope','reader')
+        field('type_consistency.force_type_validation').check()
+        apply()
         assert page.evaluate('model.deployment.fastdds.payload_mode')=='typed'
+        assert mode.inner_text()=='Fast DDS · Typed'
+        typed=page.evaluate('JSON.stringify(model)')
+        mode.click();field('fastdds.payload_mode').select_option('binary')
+        assert field('fastdds.max_payload_bytes').input_value()=='65556'
+        assert page.locator('#apply').is_disabled()
+        assert page.locator('.mode-conflict li').count()==3
+        field('fastdds.payload_mode').select_option('typed')
+        apply()
+        assert page.evaluate('JSON.stringify(model)')==typed
+        mode.click();field('fastdds.payload_mode').select_option('binary')
+        page.get_by_role('button',name='按 binary 要求修正').click()
+        apply()
+        assert page.evaluate('model.deployment.policies.state')=={}
+        page.locator('#undo').click()
+        assert page.evaluate('JSON.stringify(model)')==typed
         page.locator('#undo').click()
         global_settings();page.get_by_label('fastdds.max_payload_bytes',exact=True).fill('0')
         page.once('dialog',lambda d:d.accept());page.locator('#apply').click()
@@ -42,6 +97,8 @@ try:
         page.locator('#validate').click();page.wait_for_function("document.getElementById('status').textContent==='校验通过'")
         page.locator('#generate').click();page.wait_for_function("document.getElementById('status').textContent.startsWith('生成完成')",timeout=180000)
         kit=ROOT/'out/delivery/binary_demo/AmwKit'
+        assert (kit/'generated/endpoints/worker.cpp').is_file()
+        assert not any((kit/'generated'/f).exists() for f in ('types.hpp','apps.cpp','qos.hpp'))
         assert not (kit/'generated/wire').exists()
         assert not (kit/'runtime/src/log.cpp').exists()
         contract=json.loads((kit/'metadata/binary-contract.json').read_text())

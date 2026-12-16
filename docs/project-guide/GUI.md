@@ -1,10 +1,10 @@
 # 用界面配置、生成和保存一个工程
 
-Fast DDS 新工程默认二进制接口。在“QoS、默认策略与网络配置”选择全局设置，可选择 binary/typed 及最大字节数。binary 类型库用于描述业务契约，应用自行解析，不再生成各业务 DTO；开启 shared_memory 使用普通 SHM，Data-sharing 保持 off。迁移与可靠命令策略见 [二进制接入](../app-guide/BINARY.md)。
+工程栏显示当前通信组件和载荷模式。点击“Fast DDS · Binary · 1 MiB”或“Fast DDS · Typed”可直接进入“项目网络与默认 QoS”，选择载荷模式。只有 binary 显示单条消息上限，应用负责字节编码和解析。迁移与可靠命令策略见 [二进制接入](../app-guide/BINARY.md)。
 
 前提：按 [环境指南](START.md) 安装 Python 依赖，并配置所选组件的三平台 SDK。
 
-工作区“通信组件”选择对整个工程生效。Fast DDS 打开 QoS 表单；vSomeIP 打开输出传输、ID、部署节点、服务发现和公共队列表单，具体操作见 [SOME/IP 指南](SOMEIP.md)。组件切换会提示清除 DDS 专用配置，可撤销恢复。
+工作区“通信组件”选择对整个工程生效。Fast DDS 打开 QoS 表单；vSomeIP 打开输出传输、ID、部署节点、服务发现和公共队列表单，具体操作见 [SOME/IP 指南](SOMEIP.md)。切到 vSomeIP 会清除 DDS 专用 QoS，保留公共队列和 Fast DDS 传输、载荷设置。切回 Fast DDS 时保留 SOME/IP 配置。可撤销恢复。跨越 binary 与类型化接口时，请适配发布和回调代码。每次切换后都应校验、重新生成并编译全部应用。
 
 本例建立两个 App：`sensor` 发布感知帧，`display` 订阅完整感知帧。最后把配置保存成可交给同事、可继续维护的文件。
 
@@ -16,9 +16,9 @@ Fast DDS 新工程默认二进制接口。在“QoS、默认策略与网络配�
 ./amw gui
 ```
 
-在浏览器打开终端打印的网址，默认是 `http://127.0.0.1:8765`。初始页面加载仓库 demo；它不会自动找回上一次未保存的编辑。
+在浏览器打开终端打印的网址，默认是 `http://127.0.0.1:8765`。默认启动时页面加载仓库的 Fast DDS typed demo；它不会自动找回上一次未保存的编辑。
 
-在顶部工程栏点击“新建工程”，工程 ID 填 `vehicle_demo`。这是工程名称，不是 App 名，也不是消息类型。新工程会清空类型、App 和连接，并沿用当前编辑器中的网络与策略设置；因此稍后还应检查部署。
+在顶部工程栏点击“新建工程”，工程 ID 填 `vehicle_demo`。这是工程名称，不是 App 名，也不是消息类型。新工程使用 Fast DDS binary，默认单条消息上限 1 MiB。只沿用当前工程的 DDS Domain、普通共享内存开关、网卡地址和发现对端。类型、App、连接和部署实例均为空，消息策略从默认的 `state` 开始。需要复用完整配置时，可打开已有工程包并在“编辑完整模型”中修改工程 ID。
 
 页面顶部的“当前工程”会显示 `vehicle_demo`，向下滚动时仍保持可见。浏览器标签也会显示工程名；有未保存修改时，标签名前有 `*`，工程名称旁显示“未保存更改”。新建、打开工程、编辑完整模型或撤销/重做后，名称都会同步更新。
 
@@ -28,7 +28,7 @@ Fast DDS 新工程默认二进制接口。在“QoS、默认策略与网络配�
 
 点击“导入类型 JSON”，选择仓库的 `examples/type-guide/perception.cmtypes.json`，检查预览后点击“应用”。左侧应出现 Category、Object、Frame 三个类型。点击类型会打开侧边详情面板，可逐级查看字段结构；搜索框可输入类型名、嵌套字段名、说明或单位。
 
-它们的关系是：Frame 中有一个 Object 列表，Object 中有 Category 枚举。实际对外发送时选择 Frame 即可，嵌套类型也会被生成。自己编写文件的方法见 [JSON 类型指南](../reference/JSON.md)。
+它们的关系是：Frame 中有一个 Object 列表，Object 中有 Category 枚举。配置输出只需选择 Frame。binary 保留嵌套类型作为业务契约说明。typed 和 vSomeIP 会生成 Frame 及其依赖的业务类型。自己编写文件的方法见 [JSON 类型指南](../reference/JSON.md)。
 
 导入只是编辑步骤，完整检查在“校验”时进行。导入与已有类型同名且同版本的定义，会替换编辑器中的那份定义；同一 ID 的不同版本会被拒绝，原模型和撤销历史不变。
 
@@ -110,7 +110,7 @@ Fast DDS 新工程默认二进制接口。在“QoS、默认策略与网络配�
 
 点击“校验”，看到“校验通过”后，再点击“生成 AmwKit”。生成在后台执行，结果显示在页面底部的“操作结果”区域。
 
-生成前先查看工程栏下方的完整“生成目录”。默认输出为 `out/delivery/<工程ID>/AmwKit/`，本例是 `out/delivery/vehicle_demo/AmwKit/`。确认根目录有 `vehicle_demo.amw.json`，并有 `generated/apps.hpp`、`generated/types.hpp`、`runtime/`、`dependencies/` 和根目录的 `CMakeLists.txt`。如果生成时继续编辑了模型，页面会提示生成结果已经落后于当前编辑内容，需要再次生成。
+生成前先查看工程栏下方的完整“生成目录”。默认输出为 `out/delivery/<工程ID>/AmwKit/`，本例是 `out/delivery/vehicle_demo/AmwKit/`。确认根目录有 `vehicle_demo.amw.json`，并有 `generated/apps.hpp`、`runtime/`、`dependencies/` 和根目录的 `CMakeLists.txt`。本例默认 binary，检查 `generated/endpoints/` 和 `metadata/binary-contract.json`。只有 typed 和 vSomeIP 生成 `generated/types.hpp`。如果生成时继续编辑了模型，页面会提示生成结果已经落后于当前编辑内容，需要再次生成。
 
 需要改位置时，点击“设置生成位置”（也可从“高级工具 → 生成位置设置”进入），填写运行 GUI 服务电脑上的绝对**根目录**，确认弹窗显示的生成路径和草稿路径后点“应用”。例如根目录 `/tmp/amw-delivery` 加工程 ID `vehicle_demo`，最终目录是 `/tmp/amw-delivery/vehicle_demo/AmwKit`。输入留空或点击“恢复默认位置”后应用，恢复仓库默认目录。设置只保存在当前浏览器站点的本机偏好中，换浏览器/端口需重新设置，不随 `.amw.json` 导出，也不影响 CLI。只应用位置不会立即创建或移动文件。
 

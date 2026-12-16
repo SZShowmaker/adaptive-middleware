@@ -22,10 +22,15 @@ class BinaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError,'overflow=reject'):validate(self.bundle)
 
     def test_unsupported_qos_rejected(self):
-        for key,value in [('data_sharing.kind','on'),('representation.kinds',['xcdr2'])]:
-            bundle=copy.deepcopy(self.bundle)
-            bundle['deployment']['policies']['state']['dds']={'writer':{key:value}}
-            with self.assertRaises(ModelError):validate(bundle)
+        for scope,key,value in [('writer','data_sharing.kind','auto'),
+                                ('writer','data_sharing.kind','on'),
+                                ('reader','type_consistency.force_type_validation',True),
+                                ('topic','representation.kinds',['xcdr2']),
+                                ('writer','representation.kinds',['xcdr2'])]:
+            with self.subTest(scope=scope,key=key,value=value):
+                bundle=copy.deepcopy(self.bundle)
+                bundle['deployment']['policies']['state']['dds']={scope:{key:value}}
+                with self.assertRaisesRegex(ModelError,key):validate(bundle)
 
     def test_bounds(self):
         for value in (0,16777217,True):

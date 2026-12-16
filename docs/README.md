@@ -7,7 +7,7 @@
 目标：定义通信关系，保存可复现的源工程，交付一份完整 AmwKit。
 
 1. [启动环境](project-guide/START.md)：Python 与外部 SDK 准备、首次启动、编译前提。
-2. [配置工程](project-guide/GUI.md)：新建/打开、类型搜索、App 输入输出、连接、部署和保存。
+2. [配置工程](project-guide/GUI.md)：新建/打开、载荷模式、类型搜索、App 输入输出、连接、部署和保存。
 3. 按项目组件配置通信：[Fast DDS 与 QoS](project-guide/FAST_DDS.md)或 [SOME/IP](project-guide/SOMEIP.md)。
 4. [生成与交付](project-guide/DELIVERY.md)：区分源配置、草稿、快照和交付包，交给应用团队。
 

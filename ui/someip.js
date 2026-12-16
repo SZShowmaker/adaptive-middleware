@@ -16,7 +16,14 @@ async function openCommunication(instance=null){if(model.deployment.binding==='v
 $('deployment').onclick=()=>openCommunication();
 $('binding').onchange=async()=>{
  const next=$('binding').value;if(next===model.deployment.binding)return;
- if(!confirm('切换整个工程的通信组件？应用接口保持一致；DDS 专用 QoS 与策略会清除，公共队列配置保留。SOME/IP 配置会保留以便切换回来。可用撤销恢复。')){$('binding').value=model.deployment.binding;return}
+ const current=model.deployment,target={...current,binding:next};
+ const apiChange=usesBinary(current)!==usesBinary(target)
+  ?'应用收发接口将在 Bytes 和业务类型之间切换，请适配发布和回调代码。'
+  :'两种模式都使用业务类型，通信协议和编码会改变。';
+ const configChange=next==='vsomeip'
+  ?'将清除 DDS 专用 QoS，保留公共队列和 Fast DDS 载荷、网络设置。'
+  :'将保留 SOME/IP 配置，切回 vSomeIP 时生效。';
+ if(!confirm([modeLabel(current)+' → '+modeLabel(target),apiChange,configChange,'切换后请校验工程、重新生成并编译所有应用。可撤销恢复。'].join('\n'))){$('binding').value=current.binding;return}
  try{
   const draft=clone(model),rev=revision;draft.deployment.binding=next;
   if(next==='vsomeip'){

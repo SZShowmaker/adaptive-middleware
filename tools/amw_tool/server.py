@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from .model import read_bundle, validate, validate_types, loads, routes
 from .generate import generate
 from .cli import ROOT, save_bundle
-from . import qos, someip
+from . import fastdds, qos, someip
 from .paths import project_paths
 
 def create_server(project, config, port):
@@ -29,7 +29,8 @@ def create_server(project, config, port):
             elif path=='/api/someip-catalog':self.response({'schema':someip.SCHEMA,'defaults':someip.DEFAULTS})
             elif path=='/api/qos-catalog':self.response(qos.catalogue())
             elif path=='/api/model':self.response(state['model'])
-            elif path=='/api/editor-config':self.response({'root':str(ROOT),'default_delivery_root':str(ROOT/'out/delivery')})
+            elif path=='/api/editor-config':self.response({'root':str(ROOT),'default_delivery_root':str(ROOT/'out/delivery'),
+                                                         'fastdds_defaults':fastdds.settings({})})
             elif path=='/api/job':self.response(state['job'])
             else:self.response({'error':'not found'},404)
         def do_POST(self):

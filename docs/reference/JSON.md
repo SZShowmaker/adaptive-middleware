@@ -229,7 +229,7 @@ perception.Frame：一帧感知结果
 
 注意三个地方：
 
-- `types` 中定义了三个类型，App 的一条输出只需选择 `perception.Frame`。其中使用到的 Object 和 Category 会随它一起生成，不需要为每个类型单独建立输出。
+- `types` 中定义了三个类型，App 的一条输出只需选择 `perception.Frame`。typed 和 vSomeIP 会同时生成依赖的 Object 和 Category，binary 仅保留契约说明，不需要为每个类型单独建立输出。
 - `objects` 的 `max_length: 128` 表示最多 128 个目标，不是 128 字节。业务程序填入多少个目标，就发送多少个；没有目标时可以发送空列表。
 - 配置项 `"id": 1` 是字段编号；名为 `object_id` 的成员才保存运行时的目标编号。不同结构体可以各自从字段编号 1 开始。
 
@@ -349,7 +349,7 @@ frame.objects.push_back(object);
 | policy.history_depth | DDS 历史缓存深度，与中间件自己的工作队列是两层配置。 |
 | policy.max_blocking_ms | 底层可靠写入允许的最大阻塞时间，单位毫秒。 |
 
-部署的 `policies` 中保存具名策略，每个实例通过 `policy` 选择它；还可用 `event_policies` 按 `端口名.消息名` 为单个端点选择另一策略。比如 Reader 要求 reliable 而来源 Writer 为 best_effort，校验会拒绝该组合。
+Fast DDS binary 的可靠端点必须设置 `overflow=reject`。部署的 `policies` 中保存具名策略，每个实例通过 `policy` 选择它；还可用 `event_policies` 按 `端口名.消息名` 为单个端点选择另一策略。比如 Reader 要求 reliable 而来源 Writer 为 best_effort，校验会拒绝该组合。
 
 同一生成工程共用一组 transport 配置，部署变更需要重新生成、编译。不同设备可以通过生成 App 的 NetworkOptions 在启动时覆盖本机 IPv4 和初始对端，不必为此分别生成契约；Domain、路由和 QoS 仍来自工程配置。队列字节统计不等于进程总内存，DDS 缓存和其他对象也会占用内存。
 
@@ -368,6 +368,7 @@ frame.objects.push_back(object);
 {
   "defaults": {},
   "reliable_state": {
+    "overflow": "reject",
     "dds": {
       "topic": {
         "reliability.kind": "reliable",

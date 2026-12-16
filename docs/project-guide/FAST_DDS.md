@@ -1,6 +1,6 @@
 # 在界面中配置 QoS 和默认策略
 
-Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_validation 必须 false；普通 SHM Transport 保留。历史内存默认 dynamic_reusable，显式配置仍可覆盖；Reliable 端点必须配 CM overflow=reject。载荷上限默认 1MiB、最大 16MiB，在 QoS 全局设置配置，独立于队列预算。详见 [二进制接入](../app-guide/BINARY.md)。
+Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_validation 必须 false；普通 SHM Transport 保留。历史内存默认 dynamic_reusable，显式配置仍可覆盖；Reliable 端点必须配 CM overflow=reject。点击工程栏的模式按钮，进入“项目网络与默认 QoS”。binary 单条消息上限为 1 字节至 16 MiB，默认 1 MiB，独立于队列预算。typed 隐藏此输入框，切回 binary 时保留已设置的上限。详见 [二进制接入](../app-guide/BINARY.md)。
 
 此页配置仅在选择 **Fast DDS** 时生效。选择 vSomeIP 后界面提供独立的 ID/部署/SD/UDP-TCP/资源配置，公共 CM 队列仍可设置，见 [SOME/IP 指南](SOMEIP.md)。
 
@@ -12,7 +12,7 @@ Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_val
 ./amw gui
 ```
 
-打开终端给出的网址，直接点击“校验”，再点击“生成 AmwKit”。默认 demo 不需要填写任何新 QoS 字段，demo 工程的默认 GUI 交付目录是 `out/delivery/demo/AmwKit/`，其他工程按工程 ID 分目录。
+打开终端给出的网址，直接点击“校验”，再点击“生成 AmwKit”。默认 demo 为 typed，无需填写新的 QoS 字段，demo 工程的默认 GUI 交付目录是 `out/delivery/demo/AmwKit/`，其他工程按工程 ID 分目录。
 
 新建策略时，输入名称并点击“新建默认策略”，即可得到可使用的策略。无需把表单中的默认值逐个保存。每个开放字段都有默认值，界面显示当前值、继承值以及是否已自定义。“恢复继承”只清除该字段的覆盖；“整份策略恢复默认”清除该策略的队列和 DDS 覆盖，使用前应留意它可能被多个实例引用。
 
@@ -25,9 +25,11 @@ Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_val
 1. 右侧点击“QoS / 默认策略 / 网络”。
 2. 保持“消息策略模板”，选择要修改的策略，例如 demo 的 `state`。
 3. 作用范围选择“输出 · DataWriter”，将“可靠性”从 `best_effort` 改为 `reliable`。
-4. 点击“应用”。如有字段或组合错误，窗口会保留输入并显示错误，可直接修正重试。
+4. binary 模式下，如果出现冲突列表，先核对受影响的策略，再点“按 binary 要求修正”，或展开“中间件队列”手动选择 `reject`。点击“应用”。如有字段或组合错误，窗口会保留输入并显示错误，可直接修正重试。
 5. 点击主界面的“校验”，检查整个工程的收发兼容性；通过后“保存草稿”，再“生成 AmwKit”。
 6. 交付完整 AmwKit；应用工程师重新编译受影响的应用。
+
+切到 binary 后，数据表示、Data-sharing 和强制类型验证控件会锁定。修正按钮只修改弹窗中的草稿，会清除列表中不兼容的覆盖，并将需要可靠收发的策略改为 `reject`。核对后点击“应用”，或点“取消”放弃本次更改。应用后可以撤销。
 
 Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共享模板影响所有引用它的实例或端点；只想修改某个消息时，先“复制当前策略”，再按下一节给目标端点选择新策略。
 
@@ -55,8 +57,8 @@ Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共
 |---|---|
 | 标准消息策略 | Reliability、Durability（volatile / transient_local）、History、ResourceLimits、Deadline、Lifespan、Liveliness（automatic）、Ownership、OwnershipStrength、TransportPriority |
 | 标准实体附加信息 | UserData、TopicData、GroupData、Partition；EntityFactory 显示固定的自动启用值 |
-| DDS 类型扩展 | XCDR1 / XCDR2 表示、Reader 类型一致性设置；仍要求本项目契约与版本一致 |
-| 发布与数据共享 | 同步/异步发布、具名流量控制器及其调度/容量/周期/线程、Data-sharing off/auto/on、目录/域 ID/域数上限 |
+| DDS 类型扩展 | XCDR1，typed 另支持 XCDR2 和强制类型验证，Reader 类型一致性设置；仍要求本项目契约与版本一致 |
+| 发布与数据共享 | 同步/异步发布、具名流量控制器及其调度/容量/周期/线程、typed 的 Data-sharing off/auto/on、目录/域 ID/域数上限 |
 | RTPS | Writer/Reader 可靠传输时序、关闭正向 ACK、心跳附带开关、历史内存分配策略、UDPv4 端点地址列表 |
 | 资源和线程 | Participant/Writer/Reader 的已建模资源分配、发送缓冲区、发现数据限制、定时/内置发送/类型查找/Data-sharing 监听线程 |
 | 发现和传输 | SIMPLE 发现租约与通告周期、默认 UDPv4 地址、套接字缓冲区、现有 Domain/网卡/peers/普通 SHM 设置 |
@@ -95,7 +97,7 @@ Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共
 
 预期得到 `out/delivery/qos/AmwKit/` 和 `out/build/qos/amw_producer`、`amw_consumer`。需要 SDK/Gen；失败时先按 [排错指南](TROUBLESHOOTING.md) 检查环境。实际网络验证方法和各平台证据见 [验证记录](../reference/SUPPORT.md)。
 
-只查看生成结果时，首先读 `metadata/qos.effective.json`：它按实例和端点列出最终值、模板名和警告。`generated/qos.hpp` 是私有 DDS 配置实现，已被 `apps.cpp` 引用；业务仍只包含 `apps.hpp`。
+只查看生成结果时，首先读 `metadata/qos.effective.json`：它按实例和端点列出最终值、模板名和警告。本节 typed 示例的私有配置在 `generated/qos.hpp`，binary 的私有配置在 `generated/endpoints/*_qos.hpp`。业务代码只需包含 `apps.hpp`。
 
 ## 7. 下一步
 

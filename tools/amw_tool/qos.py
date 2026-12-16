@@ -185,6 +185,20 @@ LEGACY_QOS = {
     'resource_limits.allocated_samples': {'source':'history_depth'},
 }
 BINARY_DEFAULTS = {'endpoint.history_memory_policy':'dynamic_reusable'}
+BINARY_FIXED = {
+    'representation.kinds': ['xcdr1'],
+    'data_sharing.kind': 'off',
+    'type_consistency.force_type_validation': False,
+}
+BINARY_RELIABLE_OVERFLOW = 'reject'
+
+def check_binary_endpoint(endpoint, path, fail):
+    for values in (endpoint['topic_qos'], endpoint['qos']):
+        for key, required in BINARY_FIXED.items():
+            if key in values and values[key] != required:
+                fail(path+'.'+key, 'binary mode requires '+json.dumps(required))
+    if endpoint['qos']['reliability.kind']=='reliable' and endpoint['policy']['overflow']!=BINARY_RELIABLE_OVERFLOW:
+        fail(path, f'binary reliable endpoints require overflow={BINARY_RELIABLE_OVERFLOW}; DDS reliability does not protect the CM queue')
 
 def catalogue():
     from pathlib import Path
@@ -193,7 +207,8 @@ def catalogue():
     return dict(version=VERSION, scopes=SCOPES,
                 fields=[{k:v for k,v in f.items() if k not in ('cpp', 'namespace', 'choices')} for f in FIELDS],
                 unavailable=UNAVAILABLE, legacy_defaults=LEGACY, legacy_projection=LEGACY_QOS,
-                binary_defaults=BINARY_DEFAULTS, fastdds_schema=SCHEMA,
+                binary_defaults=BINARY_DEFAULTS, binary_fixed=BINARY_FIXED,
+                binary_reliable_overflow=BINARY_RELIABLE_OVERFLOW, fastdds_schema=SCHEMA,
                 fastdds_defaults=settings({}), transport_schema=transport)
 
 def resolve_policy(policy):

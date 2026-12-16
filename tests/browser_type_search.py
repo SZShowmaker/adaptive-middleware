@@ -91,12 +91,12 @@ try:
         saved=json.loads((entry.parent/json.loads(entry.read_text())['type_files'][0]).read_text())
         assert saved == state['types']
 
-        # Ambiguous short names/versions, sequence paths, enum exclusion and
+        # Ambiguous short names across namespaces, sequence paths, enum exclusion and
         # keyboard movement are exercised with a small validated library.
         fixture = page.evaluate('model');fixture['project']['project_id']='picker_names'
         fixture['types']['types'].extend([
             {'id':'left.Frame','version':'1.0.0','kind':'struct','fields':[{'id':1,'name':'unique_marker','type':'uint32'},{'id':2,'name':'matrix','type':{'kind':'array','length':2,'element':{'kind':'array','length':3,'element':'float32'}}}]},
-            {'id':'left.Frame','version':'2.0.0','kind':'struct','fields':[{'id':1,'name':'next_marker','type':'uint32'}]},
+            {'id':'rear.Frame','version':'2.0.0','kind':'struct','fields':[{'id':1,'name':'next_marker','type':'uint32'}]},
             {'id':'right.Frame','version':'1.0.0','kind':'struct','fields':[{'id':1,'name':'items','type':{'kind':'sequence','max_length':8,'element':{'ref':'left.Frame','version':'1.0.0'}}}]},
             {'id':'Choice','version':'1.0.0','kind':'enum','enumerators':['First','Second']}
         ])
@@ -106,7 +106,7 @@ try:
         page.get_by_text('增加输出', exact=True).click()
         search.fill('Frame')
         assert page.get_by_role('button', name='left.Frame @1.0.0', exact=True).count()==1
-        assert page.get_by_role('button', name='left.Frame @2.0.0', exact=True).count()==1
+        assert page.get_by_role('button', name='rear.Frame @2.0.0', exact=True).count()==1
         assert page.get_by_role('button', name='right.Frame @1.0.0', exact=True).count()==1
         search.fill('unique_marker')
         assert 'items[].unique_marker' in page.get_by_role('button',name='right.Frame @1.0.0',exact=True).inner_text()
@@ -114,8 +114,8 @@ try:
         page.locator('#outputTypePreview > summary').click()
         assert page.locator('#outputTypePreview').get_by_text('matrix · float32 [2][3]',exact=True).is_visible()
         search.fill('Choice');assert page.locator('#outputTypeResults button').count()==0
-        search.fill('left.Frame');search.press('ArrowDown');page.keyboard.press('End');page.keyboard.press('Home');page.keyboard.press('ArrowDown');page.keyboard.press('Enter')
-        assert 'left.Frame @2.0.0' in page.locator('#outputTypeSelection').inner_text()
+        search.fill('Frame');search.press('ArrowDown');page.keyboard.press('End');page.keyboard.press('Home');page.keyboard.press('ArrowDown');page.keyboard.press('Enter')
+        assert 'rear.Frame @2.0.0' in page.locator('#outputTypeSelection').inner_text()
         page.locator('#cancel').click()
         assert page.evaluate('model')==fixture
         # Invalid imported drafts remain inspectable; cycles must not hang search.
@@ -126,7 +126,7 @@ try:
         page.locator('#cancel').click()
         assert not errors, errors
         browser.close()
-        print('PASS: synthetic sample import, no defaults, unique-match explicit confirmation, nested/sequence field paths, case-insensitive/name/description search, preview, keyboard, no-result/clear/reopen, version disambiguation, enum exclusion, cyclic draft guard, undo/redo and save')
+        print('PASS: synthetic sample import, no defaults, unique-match explicit confirmation, nested/sequence field paths, case-insensitive/name/description search, preview, keyboard, no-result/clear/reopen, namespace disambiguation, enum exclusion, cyclic draft guard, undo/redo and save')
 finally:
     server.terminate()
     try:server.wait(timeout=5)

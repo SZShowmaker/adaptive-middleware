@@ -13,7 +13,10 @@ try:
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:18772');page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
         original=page.evaluate('JSON.stringify(model)')
-        page.once('dialog',lambda d:d.accept());page.locator('#binding').select_option('vsomeip');page.locator('#someipView').wait_for()
+        messages=[]
+        page.once('dialog',lambda d:(messages.append(d.message),d.accept()));page.locator('#binding').select_option('vsomeip');page.locator('#someipView').wait_for()
+        assert 'Fast DDS · Typed → vSomeIP · Typed' in messages[0]
+        assert page.locator('#payloadMode').inner_text()=='vSomeIP · Typed'
         page.get_by_label('demo.Perception.frame.transport',exact=True).select_option('tcp')
         page.get_by_label('demo.Perception.frame.event_id',exact=True).fill('32770')
         page.once('dialog',lambda d:d.accept());page.locator('#apply').click();page.wait_for_function("document.getElementById('someipError').textContent.includes('duplicate')")
