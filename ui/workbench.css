@@ -267,3 +267,11 @@ dialog::backdrop {background:#050a12bb}
  #dialog .settings-head {position:static}
  .filters input {min-width:105px}
 }
+.start-guide {max-width:740px;margin:5vh auto}
+.guide-step {border-top:1px solid var(--line);padding:20px 0;display:flex;gap:14px;align-items:center}
+.guide-step>span {display:grid;place-items:center;background:#1b3553;border-radius:50%;width:32px;height:32px;flex:none;color:var(--accent)}
+.guide-step p {margin:5px 0}
+.guide-step button {margin-left:auto;flex:none}
+#resultMessages {padding:0;list-style:none;overflow-wrap:anywhere}
+#resultMessages li {margin:10px 0;color:#ffcc91}
+@media(max-width:550px){.guide-step {flex-wrap:wrap}.guide-step button {margin:0}}

@@ -88,7 +88,7 @@
 const token='__TOKEN__';let model,history=[],future=[],revision=0,generationRevision=0,savedSnapshot=null,hasSaved=false;const $=id=>document.getElementById(id);const clone=x=>JSON.parse(JSON.stringify(x));
 function el(tag,text,cls){let x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x}
 function change(fn){let old=clone(model);try{fn();if(typeof pruneSomeip==='function')pruneSomeip();history.push(old);if(history.length>50)history.shift();future=[];revision++;render()}catch(e){model=old;render();throw e}}
-function report(text,error=false){
+function report(text,error=false,explain=false){
  const details=$('resultDetails'),list=$('resultMessages');
  details.open=error;
  $('result').textContent='';
@@ -97,10 +97,14 @@ function report(text,error=false){
  list.hidden=!error;
  if(error){
   list.append(el('li',text));
-  if(text.startsWith('$.deployment.instances:')&&!model?.deployment?.instances?.length){
-   text='缺少部署实例，添加 App 后会自动创建默认实例。';
-   list.append(action('添加 App',()=>{details.open=false;$('addApp').click()}));
+  const suggestion=explain&&describeError(text);
+  if(suggestion){
+   text=suggestion.message;
+   const entry=el('li');
+   entry.append(action(suggestion.label,()=>{details.open=false;suggestion.handler()}));
+   list.prepend(entry);
   }
+
  }
  $('status').textContent=text;
 }
@@ -136,7 +140,9 @@ function render(){
  renderIdentity();renderTypeLibrary();
  renderConnections();$('instanceCount').textContent=model.deployment.instances.length+' 个实例';
  renderNavigation();
- $('instances').replaceChildren();for(const i of model.deployment.instances){const row=el('div',undefined,'row'),button=el('button','配置');button.onclick=()=>openCommunication(i.id);row.append(el('span',i.id+' · '+i.app),button);$('instances').append(row)}
+ $('instances').replaceChildren();
+ if(!model.deployment.instances.length)$('instances').append(el('p','还没有部署实例。添加 App 时将自动创建。','muted'),action('添加 App',()=>$('addApp').click()));
+ for(const i of model.deployment.instances){const row=el('div',undefined,'row'),button=el('button','配置');button.setAttribute('aria-label','配置实例 '+i.id);button.onclick=()=>openCommunication(i.id);row.append(el('span',i.id+' · '+i.app),button);$('instances').append(row)}
 }
 function renderIdentity(){
  refreshGenerationPaths();
@@ -270,8 +276,30 @@ function subscribe(appId,editingId){
   });
  });
 }
-$('newProject').onclick=()=>{let id=prompt('新工程 ID（Fast DDS binary，仅沿用传输网络设置，策略恢复默认）');if(id){setWorkspaceView('apps');change(()=>{model={types:{format_version:1,types:[]},project:{format_version:1,project_id:id,service_interfaces:[],apps:[],connections:[]},deployment:{format_version:1,binding:'fastdds',transport:clone(model.deployment.transport),policies:{state:{}},instances:[]}}})}};
-$('addApp').onclick=()=>{let id=prompt('App ID');if(id)change(()=>{if(model.project.apps.some(a=>a.id===id))throw Error('App 已存在');activeApp=id;direction='provides';setWorkspaceView('apps');model.project.apps.push({id,provides:[],requires:[]});model.deployment.instances.push({id:id+'_instance',app:id,provides:{},requires:{},policy:Object.keys(model.deployment.policies)[0]})})};
+$('newProject').onclick=()=>{
+ const id=prompt('新工程 ID（Fast DDS binary，仅沿用传输网络设置，策略恢复默认）');
+ if(!id)return;
+ resetProjectView();
+ setWorkspaceView('apps');
+ change(()=>{
+  model={
+   types:{format_version:1,types:[]},
+   project:{format_version:1,project_id:id,service_interfaces:[],apps:[],connections:[]},
+   deployment:{format_version:1,binding:'fastdds',transport:clone(model.deployment.transport),policies:{state:{}},instances:[]}
+  };
+ });
+};
+$('addApp').onclick=()=>{
+ const id=prompt('App ID');
+ if(!id)return;
+ if(model.project.apps.some(a=>a.id===id)){report('App 已存在：'+id,true);return}
+ if(model.deployment.instances.some(i=>i.id===id+'_instance')){report('默认部署实例已存在：'+id+'_instance',true);return}
+ change(()=>{
+  model.project.apps.push({id,provides:[],requires:[]});
+  model.deployment.instances.push({id:id+'_instance',app:id,provides:{},requires:{},policy:Object.keys(model.deployment.policies)[0]});
+ });
+ selectApp(id);
+};
 $('search').oninput=()=>renderTypeLibrary();$('edit').onclick=()=>editJson('编辑完整工程模型（未支持的字段会在校验时提示）',model,m=>change(()=>model=m));
 $('undo').onclick=()=>{if(history.length){future.push(clone(model));model=history.pop();revision++;render()}};$('redo').onclick=()=>{if(future.length){history.push(clone(model));model=future.pop();revision++;render()}};
 $('import').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let imported=[];for(const f of e.target.files){let t=await api('parse',{text:await f.text()});if(t.format_version!==1||!Array.isArray(t.types))throw Error('需要 format_version=1 的类型库');imported.push(...t.types)}editJson('导入预览：同 ID / 版本将替换，同 ID 不同版本将拒绝',imported,items=>{const versions=new Map(model.types.types.map(t=>[t.id,t.version]));for(const t of items){if(versions.has(t.id)&&versions.get(t.id)!==t.version)throw Error('类型 '+t.id+' 已有版本 '+versions.get(t.id)+'：同一项目只允许一个版本');versions.set(t.id,t.version)}change(()=>{for(const t of items){let i=model.types.types.findIndex(x=>x.id===t.id&&x.version===t.version);if(i>=0)model.types.types[i]=t;else model.types.types.push(t)}});setWorkspaceView('types')})}catch(e){report(e.message,true)}e.target.value=''};
@@ -280,6 +308,7 @@ $('open').onclick=()=>$('projectFile').click();$('projectFile').onchange=async e
   const m=await api('parse',{text:await e.target.files[0].text()});
   const result=await api('validate',m);
   if(version!==revision)throw Error('工程已修改，请重新打开工程包');
+  resetProjectView();
   change(()=>model=m);
   setWorkspaceView('flow');
   report('校验通过');
@@ -305,7 +334,7 @@ for(const action of ['save','validate'])$(action).onclick=async()=>{
   report(saving?'草稿已保存':'校验通过');
   showResult(result);
  }catch(e){
-  if(request===operation&&revision===version)report(e.message,true);
+  if(request===operation&&revision===version)report(e.message,true,!saving);
   else if(saving)alert('草稿保存失败（'+submitted.project.project_id+'）：'+e.message);
  }finally{
   $(action).disabled=false;

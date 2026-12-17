@@ -9,7 +9,7 @@ function typeReferences(t){
 }
 function outputTypeUses(){
  const uses=[];
- for(const app of model.project.apps)for(const port of app.provides)for(const event of service(port.interface)?.events||[])uses.push({key:event.type.ref+'@'+event.type.version,label:app.id+'.'+port.id+'.'+event.name});
+ for(const app of model.project.apps)for(const port of app.provides)for(const event of service(port.interface)?.events||[])uses.push({app:app.id,key:event.type.ref+'@'+event.type.version,label:app.id+'.'+port.id+'.'+event.name});
  return uses;
 }
 function renderTypeLibrary(){
@@ -59,7 +59,11 @@ function openTypeDetail(key){
  }
  const uses=outputTypeUses().filter(use=>contains(use.key,key)),section=el('section');section.id='typeOutputUses';section.append(el('h3','相关 App 输出'));
  if(!uses.length)section.append(el('p','尚未用于 App 输出','muted'));
- for(const use of uses)section.append(el('p',use.label+(use.key===key?' · 直接输出':' · 嵌套于 '+use.key.replace('@',' @'))));body.append(section);
+ for(const use of uses){
+  const label=use.label+(use.key===key?' · 直接输出':' · 嵌套于 '+use.key.replace('@',' @'));
+  section.append(action(label,()=>selectApp(use.app,'provides'),'reference-link'));
+ }
+ body.append(section);
  const json=el('details');json.append(el('summary','查看类型 JSON'),el('pre',JSON.stringify(t,null,2)));body.append(json);
  if(!$('typeDetailDialog').open)$('typeDetailDialog').show();
  $('typeDetailDialog').scrollTop=0;
@@ -180,8 +184,7 @@ function renderApp(){
  const pane=$('apps'),app=model.project.apps.find(a=>a.id===activeApp);
  pane.replaceChildren();
  if(!app){
-  pane.append(el('h1','开始配置工程'),el('p','先定义消息类型，再添加发布和接收消息的 App。工具会为每个 App 创建一个部署实例。','muted'),
-   action('定义消息类型',()=>setWorkspaceView('types')),action('添加 App',()=>$('addApp').click(),'primary'));
+  pane.append(startGuide());
   return;
  }
  const card=el('div',undefined,'app'),header=el('header'),title=el('div'),menu=el('details');
@@ -270,6 +273,10 @@ $('advancedTools').addEventListener('keydown',e=>{if(e.key==='Escape'){$('advanc
 function showResult(value){
  $('result').textContent=JSON.stringify(value,null,2);
  const messages=value.error?[value.error]:value.warnings||[];
+ if(messages.length){
+  $('resultDetails').open=true;
+  if(!value.error)$('status').textContent+=' · '+messages.length+' 条警告';
+ }
  $('resultMessages').replaceChildren(...messages.map(message=>el('li',message)));$('resultMessages').hidden=!messages.length;
 }
 
@@ -287,11 +294,60 @@ function settingsSections(id,label,items,initial,redraw){
   const button=action(name,()=>{
    bar.activate(key);
    redraw();
-   $('dialog').scrollTop=0;
+   $('dialogBody').scrollTop=0;
   });
   button.dataset.view=key;
   bar.append(button);
  }
  bar.activate(initial);
  return bar;
+}
+function startGuide(){
+ const box=el('section',undefined,'start-guide');
+ box.append(el('h1','配置第一条通信连接'),el('p','工程采用 '+modeLabel(model.deployment)+'。可随时保存未完成的草稿。','muted'));
+ const steps=[
+  ['准备消息类型','新建结构体，或导入一个或多个类型 JSON。',action('查看消息类型',()=>setWorkspaceView('types'))],
+  ['添加应用','分别创建发送方和接收方，默认部署实例会自动建立。',action('添加 App',()=>$('addApp').click(),'primary')],
+  ['连接输入与输出','在发送方增加输出，再到接收方选择输入，最后校验工程。']
+ ];
+ for(const [index,[title,description,next]] of steps.entries()){
+  const row=el('div',undefined,'guide-step'),copy=el('div');
+  copy.append(el('strong',title),el('p',description,'muted'));
+  row.append(el('span',String(index+1)),copy);
+  if(next)row.append(next);
+  box.append(row);
+ }
+ return box;
+}
+function resetProjectView(){
+ $('search').value='';
+ $('typeFilter').value='all';
+ $('types').scrollTop=0;
+ inspectedType=null;
+ selectedConnection=null;
+ activeApp=null;
+}
+function describeError(text){
+ const [path]=text.split(':');
+ const link=(message,label,handler)=>({message,label,handler});
+ if(path==='$.deployment.instances'&&!model.deployment.instances.length){
+  return link('缺少部署实例，添加 App 后会自动创建默认实例。','添加 App',()=>$('addApp').click());
+ }
+ if(path==='instances'||text.includes('deployment ports must match app')||text.includes('unknown source instance')){
+  return link('请核对部署实例和应用端口的对应关系。','查看部署实例',()=>setWorkspaceView('instances'));
+ }
+ if(path==='connections'||path.startsWith('$.project.connections')){
+  return link('请检查消息来源和接收端口是否匹配。','查看数据流',()=>setWorkspaceView('flow'));
+ }
+ if(path.startsWith('$.types')||path==='types'){
+  return link('消息类型不完整或引用无效。','查看消息类型',()=>setWorkspaceView('types'));
+ }
+ if(model.deployment.binding==='fastdds'){
+  if(path==='transport'||path.startsWith('$.deployment.transport')){
+   return link('请核对 DDS 域、网卡和发现地址。','检查网络',()=>openQos(null,'network'));
+  }
+  if(path.startsWith('policies.')||path.startsWith('$.deployment.policies')){
+   return link('消息策略校验失败，请检查参数和生效范围。','检查策略',()=>openQos());
+  }
+ }
 }
