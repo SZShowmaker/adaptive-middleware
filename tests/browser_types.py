@@ -22,9 +22,9 @@ try:
         page=browser.new_page(viewport={'width':1440,'height':1000});errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:18767');page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
-        page.once('dialog',lambda d:d.accept('structured_project'));page.locator('#newProject').click()
+        page.once('dialog',lambda d:d.accept('structured_project'));page.locator('#advancedTools > summary').click();page.locator('#newProject').click()
         def new_type(name,kind='struct'):
-            page.locator('#newType').click()
+            page.locator('#typesTab').click();page.locator('#newType').click()
             page.locator('[data-field=type-id]').fill(name)
             page.locator('[data-field=type-kind]').select_option(kind)
         def apply():
@@ -92,10 +92,12 @@ try:
         page.locator('#redo').click()
         for app in ('sensor','viewer'):
             page.once('dialog',lambda d,name=app:d.accept(name));page.locator('#addApp').click()
-        page.locator('.app').first.get_by_text('增加输出',exact=True).click()
+        page.locator('#appList button').nth(0).click()
+        page.locator('.app').get_by_text('增加输出',exact=True).click()
         page.locator('#outputMessage').fill('frame')
         choose_output_type(page, 'vehicle.Frame@1.0.0');apply()
-        page.locator('.app').nth(1).get_by_text('选择输入',exact=True).click()
+        page.locator('#appList button').nth(1).click()
+        page.locator('.app').get_by_text('选择输入',exact=True).click()
         apply()
         page.locator('#validate').click();page.wait_for_function("document.getElementById('status').textContent==='校验通过'")
         page.locator('#generate').click();page.wait_for_function("document.getElementById('status').textContent.startsWith('生成完成')",timeout=120000)

@@ -74,6 +74,7 @@ try:
         project_file=custom/'path_second/AmwKit/path_second.amw.json'
         assert json.loads(project_file.read_text())==resolved
         with page.expect_file_chooser() as chooser:
+            page.locator('#advancedTools > summary').click()
             page.locator('#open').click()
         chooser.value.set_files(str(project_file))
         page.wait_for_function("model.project.project_id==='path_second'")

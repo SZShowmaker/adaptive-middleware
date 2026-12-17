@@ -21,7 +21,7 @@ try:
         page=browser.new_page(viewport={'width':1440,'height':1000});errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:18771');page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
-        page.once('dialog',lambda d:d.accept('sample_workspace'));page.locator('#newProject').click()
+        page.once('dialog',lambda d:d.accept('sample_workspace'));page.locator('#advancedTools > summary').click();page.locator('#newProject').click()
         page.locator('#file').set_input_files(str(ROOT/'tests/fixtures/sample-types.cmtypes.json'))
         page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
         assert page.locator('#types .library-type').count()==22
@@ -47,6 +47,12 @@ try:
         page.once('dialog',lambda d:d.accept('sample_app'));page.locator('#addApp').click()
         page.get_by_text('增加输出',exact=True).click();page.locator('#outputMessage').fill('sample_message')
         choose_output_type(page,'sample.Message@1.0.0');page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
+        page.locator('#messageSearch').fill('sample_message')
+        page.locator('.port[data-endpoint="output.sample_message"]').click()
+        assert 'sample.Message' in page.locator('#messageBody').inner_text()
+        page.locator('#messageBody button').first.click()
+        assert page.locator('#typeDetailDialog').is_visible()
+        page.locator('#closeTypeDetail').click()
         page.locator('#typeFilter').select_option('used');assert page.locator('#types .library-type').count()==1
         assert 'sample.Message' in page.locator('#types').inner_text()
         page.locator('#undo').click();assert page.locator('#types .library-type').count()==0
@@ -82,11 +88,12 @@ try:
         assert '消息引用缺失' in page.locator('#resultMessages').inner_text()
         page.unroute('**/api/validate')
         page.locator('#validate').click();page.wait_for_function("document.getElementById('status').textContent==='校验通过'")
+        page.locator('#typesTab').click()
         page.locator('#types').evaluate('n=>n.scrollTop=0')
         page.screenshot(path=str(OUT/'workspace-desktop.png'),full_page=True)
         page.set_viewport_size({'width':680,'height':900})
         assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
-        assert page.locator('.library-panel').bounding_box()['height']<=325
+        assert page.locator('.library-panel').bounding_box()['height']<=360
         page.locator('#search').fill('sample.Message');page.get_by_role('button',name='查看类型 sample.Message @1.0.0',exact=True).click()
         assert page.locator('#typeDetailDialog').bounding_box()['width']<=680
         page.locator('#closeTypeDetail').click()

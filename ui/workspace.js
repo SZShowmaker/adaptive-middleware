@@ -61,20 +61,209 @@ function openTypeDetail(key){
  if(!uses.length)section.append(el('p','尚未用于 App 输出','muted'));
  for(const use of uses)section.append(el('p',use.label+(use.key===key?' · 直接输出':' · 嵌套于 '+use.key.replace('@',' @'))));body.append(section);
  const json=el('details');json.append(el('summary','查看类型 JSON'),el('pre',JSON.stringify(t,null,2)));body.append(json);
- if(!$('typeDetailDialog').open)$('typeDetailDialog').showModal();
+ if(!$('typeDetailDialog').open)$('typeDetailDialog').show();
  $('typeDetailDialog').scrollTop=0;
 }
 $('closeTypeDetail').onclick=()=>$('typeDetailDialog').close();
 $('typeDetailDialog').addEventListener('close',()=>{const button=[...$('types').querySelectorAll('button')].find(b=>b.dataset.type===inspectedType);(button||$('search')).focus({preventScroll:true});});
 $('typeFilter').onchange=()=>{$('types').scrollTop=0;renderTypeLibrary();};
+const narrowScreen=matchMedia('(max-width:800px)');
+const views=['apps','flow','types','instances'];
+let activeView='flow', activeApp=null, direction='provides';
+
+function collapseNav(collapsed){
+ document.querySelector('.workbench').classList.toggle('collapsed',collapsed);
+ $('toggleNav').setAttribute('aria-expanded',String(!collapsed));
+}
+$('toggleNav').onclick=()=>collapseNav($('toggleNav').getAttribute('aria-expanded')==='true');
+narrowScreen.onchange=()=>collapseNav(narrowScreen.matches);
+collapseNav(narrowScreen.matches);
+function resizeNav(value){
+ const width=Math.max(200,Math.min(420,value));
+ document.documentElement.style.setProperty('--nav',width+'px');
+ $('splitter').setAttribute('aria-valuenow',width);
+}
+$('splitter').onpointerdown=e=>$('splitter').setPointerCapture(e.pointerId);
+$('splitter').onpointermove=e=>{if($('splitter').hasPointerCapture(e.pointerId))resizeNav(e.clientX)};
+$('splitter').onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+ e.preventDefault();
+ resizeNav($('sidebar').offsetWidth+(e.key==='ArrowLeft'?-16:16));
+};
 function setWorkspaceView(view){
- for(const name of ['apps','flow']){const active=name===view;$(name+'View').hidden=!active;$(name+'Tab').setAttribute('aria-selected',String(active));$(name+'Tab').tabIndex=active?0:-1;}
+ activeView=view;
+ for(const name of views){
+  $(name+'View').hidden=name!==view;
+  $(name+'Tab').setAttribute('aria-current',String(name===view&&!(name==='apps'&&activeApp)));
+ }
+ for(const button of $('appList').children)button.setAttribute('aria-current',String(view==='apps'&&button.dataset.app===activeApp));
+ if(narrowScreen.matches)collapseNav(true);
  if(view==='flow')requestAnimationFrame(fitFlow);
 }
-for(const name of ['apps','flow']){
- $(name+'Tab').onclick=()=>setWorkspaceView(name);
- $(name+'Tab').onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?'apps':e.key==='End'?'flow':name==='apps'?'flow':'apps';setWorkspaceView(next);$(next+'Tab').focus();}};
+for(const view of views)$(view+'Tab').onclick=()=>setWorkspaceView(view);
+document.addEventListener('keydown',e=>{
+ if(document.querySelector('dialog:modal')||e.defaultPrevented)return;
+ if(e.key==='Escape'){
+  if($('typeDetailDialog').open)$('typeDetailDialog').close();
+  $('resultDetails').open=false;
+  if(narrowScreen.matches)collapseNav(true);
+ }
+ if(!(e.ctrlKey||e.metaKey)||e.altKey||!model)return;
+ const key=e.key.toLowerCase();
+ if(key==='s'){e.preventDefault();$('save').click()}
+ if(e.target.closest('input,select,textarea,[contenteditable]'))return;
+ if(key==='z'||key==='y'){e.preventDefault();$(key==='y'||e.shiftKey?'redo':'undo').click()}
+});
+$('closeResult').onclick=()=>$('resultDetails').open=false;
+
+function action(label,handler,cls){
+ const button=el('button',label,cls);
+ button.onclick=handler;
+ return button;
 }
+function selectApp(id,side){
+ const app=currentApp(id);
+ activeApp=id;
+ direction=side||(app.provides.length||!app.requires.length?'provides':'requires');
+ setWorkspaceView('apps');
+ renderApp();
+}
+function portMessages(port,input){
+ return (service(port.interface)?.events||[]).filter(event=>!input||port.events.includes(event.id));
+}
+function messageCount(app,side){
+ return app[side].reduce((n,port)=>n+portMessages(port,side==='requires').length,0);
+}
+function renderNavigation(){
+ const apps=model.project.apps;
+ if(!apps.some(a=>a.id===activeApp)){
+  const first=apps[0];
+  activeApp=first?.id;
+  direction=first?.requires.length&&!first.provides.length?'requires':'provides';
+ }
+ $('typeTotal').textContent=model.types.types.length;
+ $('appList').replaceChildren();
+ for(const app of apps){
+  const button=action(app.id,()=>selectApp(app.id));
+  button.dataset.app=app.id;
+  button.setAttribute('aria-label','查看应用 '+app.id);
+  button.append(el('small','输出 '+messageCount(app,'provides')+'　·　输入 '+messageCount(app,'requires')));
+  $('appList').append(button);
+ }
+ if($('typeDetailDialog').open)$('typeDetailDialog').close();
+ setWorkspaceView(activeView);
+ renderApp();
+}
+function renameApp(app){
+ const name=prompt('新的 App ID（会更新连接与实例引用）',app.id);
+ if(!name||name===app.id)return;
+ if(model.project.apps.some(a=>a.id===name)){alert('App 已存在');return}
+ change(()=>{
+  const old=app.id;
+  activeApp=app.id=name;
+  for(const {from,to} of model.project.connections){
+   if(from.app===old)from.app=name;
+   if(to.app===old)to.app=name;
+  }
+  for(const instance of model.deployment.instances)if(instance.app===old)instance.app=name;
+ });
+}
+function deleteApp(app){
+ if(!confirm('删除 '+app.id+' 及相关连接、部署实例？受影响的其他实例输入需重新绑定。'))return;
+ change(()=>{
+  model.project.apps=model.project.apps.filter(a=>a!==app);
+  model.project.connections=model.project.connections.filter(c=>c.from.app!==app.id&&c.to.app!==app.id);
+  model.deployment.instances=model.deployment.instances.filter(i=>i.app!==app.id);
+ });
+}
+function renderApp(){
+ const pane=$('apps'),app=model.project.apps.find(a=>a.id===activeApp);
+ pane.replaceChildren();
+ if(!app){
+  pane.append(el('h1','开始配置工程'),el('p','先定义消息类型，再添加发布和接收消息的 App。工具会为每个 App 创建一个部署实例。','muted'),
+   action('定义消息类型',()=>setWorkspaceView('types')),action('添加 App',()=>$('addApp').click(),'primary'));
+  return;
+ }
+ const card=el('div',undefined,'app'),header=el('header'),title=el('div'),menu=el('details');
+ const instances=model.deployment.instances.filter(i=>i.app===app.id);
+ title.append(el('h1',app.id),el('small',instances.length?'部署实例　'+instances.map(i=>i.id).join('、'):'缺少部署实例'));
+ menu.append(el('summary','更多'),action('重命名',()=>renameApp(app)),action('删除',()=>deleteApp(app),'error'));
+ header.append(title,action('增加输出',()=>addOutput(app.id)),action('选择输入',()=>subscribe(app.id)),menu);
+ const tabs=el('div',undefined,'direction'),search=el('input'),table=el('div',undefined,'messages');
+ for(const [side,name] of [['provides','输出'],['requires','输入']]){
+  const button=action(name+'　'+messageCount(app,side),()=>selectApp(app.id,side));
+  button.setAttribute('aria-pressed',String(side===direction));
+  button.dataset.direction=side;
+  tabs.append(button);
+ }
+ search.type='search';search.placeholder='搜索消息、类型、分组或对端';search.id='messageSearch';
+ search.setAttribute('aria-label','搜索应用消息');
+ search.oninput=()=>drawMessages(table,app,instances,search.value.trim().toLowerCase());
+ tabs.append(search);card.append(header,tabs,table);pane.append(card);
+ drawMessages(table,app,instances,'');
+}
+function peers(app,port,event,input){
+ const result=new Set();
+ for(const {from,to} of model.project.connections){
+  if(input){
+   if(to.app===app.id&&to.required===port.id)result.add(from.app);
+  }else if(from.app===app.id&&from.provided===port.id){
+   const target=model.project.apps.find(a=>a.id===to.app)?.requires.find(p=>p.id===to.required);
+   if(target?.events.includes(event.id))result.add(to.app);
+  }
+ }
+ return [...result];
+}
+function drawMessages(table,app,instances,query){
+ const input=direction==='requires';
+ table.replaceChildren();
+ for(const port of app[direction]){
+  const rows=[];
+  for(const event of portMessages(port,input)){
+   const targets=peers(app,port,event,input);
+   const key=port.id+'.'+event.name;
+   const policies=[...new Set(instances.map(i=>i.event_policies?.[key]||i.policy))];
+   if(![key,event.type.ref,...targets,...policies].join(' ').toLowerCase().includes(query))continue;
+   const row=action(undefined,()=>inspectMessage(app,port,event,instances,targets,input),'port'+(input?' input':''));
+   row.dataset.endpoint=key;
+   row.append(el('span',event.name),el('span',event.type.ref,'message-type'),
+    el('span',targets.join('、')||(input?'未连接':'暂无订阅'),'peer'),el('span',policies.join('、')||'—','tag'));
+   rows.push(row);
+  }
+  if(query&&!rows.length)continue;
+  const group=el('div',undefined,'row group');
+  const edit=input?action('编辑订阅',()=>subscribe(app.id,port.id)):action('添加消息',()=>addOutput(app.id,port.id));
+  edit.setAttribute('aria-label',edit.textContent+' '+port.id);
+  group.append(el('strong',(input?'输入分组：':'输出分组：')+port.id),edit);
+  const headings=el('div',undefined,'columns');
+  for(const text of ['消息名称','数据类型',input?'来自':'发往','策略'])headings.append(el('span',text));
+  table.append(group,headings,...rows);
+  if(!rows.length)table.append(el('p','没有可显示的消息，请检查分组和接口定义。','muted'));
+ }
+ if(!table.children.length)table.append(el('p',query?'没有匹配的消息。':input?'还没有输入，请选择要订阅的消息。':'还没有输出，请增加一条消息。','empty-state'));
+}
+function inspectMessage(app,port,event,instances,targets,input){
+ const box=$('messageBody'),drawer=$('messageDialog'),key=port.id+'.'+event.name;
+ $('messageTitle').textContent=event.name;
+ box.replaceChildren(el('p',app.id+' / '+key),el('h3','数据类型'));
+ box.append(action(event.type.ref+' @'+event.type.version,()=>{
+  drawer.close();setWorkspaceView('types');openTypeDetail(typeKey({id:event.type.ref,version:event.type.version}));
+ }));
+ box.append(el('h3',input?'发布端':'订阅端'));
+ if(!targets.length)box.append(el('p',input?'未连接':'暂无订阅','muted'));
+ for(const id of targets)if(model.project.apps.some(a=>a.id===id)){
+  box.append(action(id,()=>{drawer.close();selectApp(id,input?'provides':'requires')}));
+ }
+ box.append(el('h3','实例与策略'));
+ for(const i of instances){
+  const policy=i.event_policies?.[key];
+  box.append(action(i.id+' · '+(policy||i.policy)+(policy?'（端点覆盖）':'（继承实例）'),()=>{
+   drawer.close();openCommunication(i.id,key);
+  }));
+ }
+ drawer.showModal();
+}
+$('closeMessage').onclick=()=>$('messageDialog').close();
 $('advancedTools').addEventListener('click',e=>{if(e.target.closest('button'))$('advancedTools').open=false;});
 document.addEventListener('click',e=>{if(!$('advancedTools').contains(e.target))$('advancedTools').open=false;});
 $('advancedTools').addEventListener('keydown',e=>{if(e.key==='Escape'){$('advancedTools').open=false;$('advancedTools').querySelector('summary').focus();}});

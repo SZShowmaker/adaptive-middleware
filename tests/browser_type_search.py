@@ -30,7 +30,7 @@ try:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto('http://127.0.0.1:18770')
         page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
-        page.once('dialog', lambda d: d.accept('sample_type_search'));page.locator('#newProject').click()
+        page.once('dialog', lambda d: d.accept('sample_type_search'));page.locator('#advancedTools > summary').click();page.locator('#newProject').click()
         page.locator('#file').set_input_files(str(ROOT/'tests/fixtures/sample-types.cmtypes.json'))
         page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
         page.once('dialog', lambda d: d.accept('sample_app'));page.locator('#addApp').click()
@@ -103,6 +103,7 @@ try:
         validate(fixture)
         page.locator('#projectFile').set_input_files({'name':'picker.amw.json','mimeType':'application/json','buffer':json.dumps(fixture).encode()})
         page.wait_for_function("model.project.project_id==='picker_names'")
+        page.locator('#appList button').first.click()
         page.get_by_text('增加输出', exact=True).click()
         search.fill('Frame')
         assert page.get_by_role('button', name='left.Frame @1.0.0', exact=True).count()==1

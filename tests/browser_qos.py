@@ -94,7 +94,7 @@ try:
         page.locator('#projectFile').set_input_files({'name':'qos.amw.json','mimeType':'application/json','buffer':json.dumps(source).encode()})
         page.wait_for_function("model.project.project_id==='qos_demo'")
         page.once('dialog',lambda d:d.accept('fresh_binary'))
-        page.click('#newProject')
+        page.click('#advancedTools > summary');page.click('#newProject')
         assert page.locator('#payloadMode').inner_text()=='Fast DDS · Binary · 1 MiB'
         assert page.evaluate('model.deployment.transport')==source['deployment']['transport']
         page.click('#undo')

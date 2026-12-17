@@ -28,7 +28,7 @@ try:
             return page.get_by_label(key,exact=True)
         mode=page.locator('#payloadMode')
         assert mode.inner_text()=='Fast DDS · Binary · 1 MiB'
-        page.locator('#newType').click()
+        page.locator('#typesTab').click();page.locator('#newType').click()
         assert '不生成业务 DTO' in page.locator('#dialogBody').inner_text()
         page.locator('#cancel').click()
         messages=[]

@@ -32,7 +32,7 @@
 | 文档导航 | [三条阅读路线](docs/README.md)：工程配置、应用接入、中间件维护。 |
 | 验证执行 / 能力边界 | [验证方法](docs/development/TESTING.md) / [支持范围](docs/reference/SUPPORT.md)。 |
 
-工程栏显示绑定、接口模式和 binary 消息上限，可直接进入配置。新工程采用 Fast DDS binary，仅沿用 transport，使用空的 state 默认策略。QoS 表单按参数目录锁定 binary 固定值，按端点策略和可靠性提示冲突，用户可预览并修正，应用前可取消。typed 隐藏字节上限。
+工作台默认展示数据流总览。按应用查看输入输出、对端和策略，独立的类型库支持引用导航，校验结果随编辑失效。工程栏显示绑定、接口模式和 binary 消息上限，可直接进入配置。新工程采用 Fast DDS binary，仅沿用 transport，使用空的 state 默认策略。QoS 表单按参数目录锁定 binary 固定值，按端点策略和可靠性提示冲突，用户可预览并修正，应用前可取消。typed 隐藏字节上限。
 
 草稿以不可变 .revisions 快照和 project.cm.json 原子入口保存，允许未完成配置重新进入 GUI；生成仍执行完整校验。四个示例 ID 独立，模型拒绝无部署 App、Windows 保留工程名及非有限 JSON 数值。dependencies.lock.json 是 CMake/Python/交付版本源；schema 公共 definitions 单点维护，UI 使用 catalogue 的默认值和映射。
 

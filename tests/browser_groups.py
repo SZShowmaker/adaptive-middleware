@@ -37,7 +37,7 @@ try:
             return page.evaluate('model')
 
         def card(name):
-            page.locator('#appsTab').click()
+            page.get_by_role('button',name='查看应用 '+name,exact=True).click()
             return page.locator('.app').filter(has=page.get_by_role('heading', name=name, exact=True))
 
         def apply():
@@ -149,7 +149,8 @@ try:
         validate(after)
         page.locator('#undo').click();assert state() == before
         page.locator('#redo').click();assert state() == after
-        card('viewer').get_by_role('button', name='编辑订阅 camera_data', exact=True).click()
+        card('viewer').locator('[data-direction=requires]').click()
+        page.locator('.app').get_by_role('button', name='编辑订阅 camera_data', exact=True).click()
         page.locator('#dialogBody input[type=checkbox]').nth(1).check();apply()
         validate(state())
         assert len(state()['project']['apps'][1]['requires']) == 1
@@ -169,7 +170,8 @@ try:
         page.locator('#outputGroupName').fill('camera_data')
         rejected('分组名已被本 App 的输入使用')
         page.locator('#outputGroupName').fill('status_output');apply()
-        card('viewer').get_by_role('button', name='编辑订阅 camera_data', exact=True).click()
+        card('viewer').locator('[data-direction=requires]').click()
+        page.locator('.app').get_by_role('button', name='编辑订阅 camera_data', exact=True).click()
         page.get_by_text('高级：分组设置', exact=True).click()
         page.locator('#inputGroupName').fill('status_output')
         rejected('分组名已存在')

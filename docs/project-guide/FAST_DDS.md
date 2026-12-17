@@ -22,7 +22,7 @@ Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_val
 
 ## 2. 修改输出消息的可靠性
 
-1. 右侧点击“QoS / 默认策略 / 网络”。
+1. 在导航栏点击“网络与 QoS”。
 2. 保持“消息策略模板”，选择要修改的策略，例如 demo 的 `state`。
 3. 作用范围选择“输出 · DataWriter”，将“可靠性”从 `best_effort` 改为 `reliable`。
 4. binary 模式下，如果出现冲突列表，先核对受影响的策略，再点“按 binary 要求修正”，或展开“中间件队列”手动选择 `reject`。点击“应用”。如有字段或组合错误，窗口会保留输入并显示错误，可直接修正重试。

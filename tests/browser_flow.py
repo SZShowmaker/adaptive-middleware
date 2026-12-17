@@ -64,10 +64,11 @@ try:
         assert page.locator('.flow-edge').count() == 1
 
         page.once('dialog', lambda dialog: dialog.accept('new_vehicle_project'))
-        page.locator('#newProject').click()
+        page.locator('#advancedTools > summary').click();page.locator('#newProject').click()
         assert page.title() == '* new_vehicle_project · Adaptive Middleware'
         assert page.locator('#projectName').inner_text() == 'new_vehicle_project'
         assert page.locator('.flow-node').count() == 0
+        page.locator('#flowTab').click()
         assert '还没有 App' in page.locator('#flowCanvas').inner_text()
         page.locator('#undo').click()
         assert page.title() == 'demo · Adaptive Middleware'
@@ -84,7 +85,7 @@ try:
 
         branching = fixture('vehicle_pipeline', ['camera_front', 'camera_rear', 'fusion', 'monitor', 'recorder'], [('camera_front', 'fusion'), ('camera_rear', 'fusion'), ('fusion', 'monitor'), ('camera_front', 'monitor')])
         page.locator('#validate').click()
-        page.wait_for_selector('#resultMessages li')
+        page.wait_for_selector('#resultMessages li',state='attached')
         open_model(branching)
         assert page.locator('#resultMessages').is_hidden()
         assert page.locator('#status').inner_text() == '校验通过'

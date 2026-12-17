@@ -24,6 +24,13 @@ def create_server(project, config, port):
             path=urlsplit(self.path).path
             if path=='/':
                 data=(ROOT/'ui/index.html').read_text(encoding='utf-8').replace('__TOKEN__',token).encode();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+            elif path == '/workbench.css':
+                data=(ROOT/'ui/workbench.css').read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type','text/css; charset=utf-8')
+                self.send_header('Content-Length',str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
             elif path in ('/types.js','/qos.js','/someip.js','/type-picker.js','/workspace.js','/paths.js'):
                 data=(ROOT/'ui'/path[1:]).read_bytes();self.send_response(200);self.send_header('Content-Type','text/javascript; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
             elif path=='/api/someip-catalog':self.response({'schema':someip.SCHEMA,'defaults':someip.DEFAULTS})

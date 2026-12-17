@@ -15,14 +15,16 @@ try:
         page=browser.new_page(viewport={'width':1440,'height':1000});errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto('http://127.0.0.1:18765');page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
-        assert page.locator('.app').count()==2
+        assert page.locator('#appList button').count()==2
+        page.locator('#typesTab').click()
         page.locator('#search').fill('distance');assert page.locator('#types .library-type').count()==2
         page.locator('#search').fill('')
         page.locator('#validate').click();page.wait_for_function("document.getElementById('status').textContent==='校验通过'")
         page.locator('#file').set_input_files(str(root/'examples/demo/types/messages.cmtypes.json'))
         page.locator('#apply').click();assert page.locator('#types .library-type').count()==3
         # Add a second event to an existing app through the structured form.
-        page.locator('.app').first.get_by_text('增加输出',exact=True).click()
+        page.locator('#appList button').nth(0).click()
+        page.locator('.app').get_by_text('增加输出',exact=True).click()
         page.locator('#outputMessage').fill('extra_health')
         choose_output_type(page, 'demo.Health@1.0.0');page.locator('#apply').click()
         assert page.locator('.port').filter(has_text='extra_health').count()==1
@@ -32,7 +34,7 @@ try:
         page.screenshot(path=str(evidence/'editor.png'),full_page=True)
         # Build a fresh independent project through the UI, without editing JSON.
         page.once('dialog', lambda dialog: dialog.accept('fresh_project'))
-        page.locator('#newProject').click()
+        page.locator('#advancedTools > summary').click();page.locator('#newProject').click()
         assert page.locator('.app').count()==0
         assert page.locator('#projectName').inner_text() == 'fresh_project'
         assert page.locator('#projectState').inner_text() == '未保存更改'
@@ -42,19 +44,21 @@ try:
         for app_id in ('sensor', 'display'):
             page.once('dialog', lambda dialog, value=app_id: dialog.accept(value))
             page.locator('#addApp').click()
-        page.locator('.app').first.get_by_text('增加输出',exact=True).click()
+        page.locator('#appList button').nth(0).click()
+        page.locator('.app').get_by_text('增加输出',exact=True).click()
         page.get_by_text('高级：分组设置', exact=True).click()
         page.locator('#outputGroupName').fill('perception')
         page.locator('#outputMessage').fill('frame')
         choose_output_type(page, 'demo.Frame@1.0.0');page.locator('#apply').click()
-        page.locator('.app').nth(1).get_by_text('选择输入',exact=True).click()
+        page.locator('#appList button').nth(1).click()
+        page.locator('.app').get_by_text('选择输入',exact=True).click()
         page.get_by_text('高级：分组设置', exact=True).click()
         page.locator('#inputGroupName').fill('incoming')
         page.locator('#apply').click()
         assert page.locator('.input').count()==1
         # Retry in the SAME modal after rollback must update the live App.
         def card(app_id):
-            page.locator('#appsTab').click()
+            page.get_by_role('button',name='查看应用 '+app_id,exact=True).click()
             return page.locator('.app').filter(has=page.get_by_role('heading', name=app_id, exact=True))
 
         def snapshot():
@@ -94,7 +98,7 @@ try:
         page.locator('#inputGroupName').fill('incoming_secondary')
         page.locator('#apply').click()
         assert card('display').locator('.input').count() == 2, 'retry lost the new input port'
-        assert card('display').get_by_text('输入 incoming_secondary.frame ← demo.Frame', exact=True).count() == 1
+        assert card('display').locator('[data-endpoint="incoming_secondary.frame"]').filter(has_text='demo.Frame').count() == 1
         page.locator('#flowTab').click()
         page.locator('.flow-edge[data-input="incoming_secondary"]').focus()
         page.keyboard.press('Enter')
@@ -125,7 +129,7 @@ try:
         page.locator('#outputGroup').select_option(':new')
         page.locator('#outputGroupName').fill('extra')
         page.locator('#apply').click()
-        assert card('sensor2').get_by_text('输出 extra.frame → demo.Frame', exact=True).count() == 1
+        assert card('sensor2').locator('[data-endpoint="extra.frame"]').filter(has_text='demo.Frame').count() == 1
         after_output = snapshot()
         state = json.loads(after_output)
         instance = next(i for i in state['deployment']['instances'] if i['app'] == 'sensor2')

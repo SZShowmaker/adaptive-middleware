@@ -48,6 +48,6 @@
 
 ## QoS 配置或启动失败
 
-先在“QoS / 默认策略 / 网络”查看参数当前值与继承值。`history.depth` 错误通常表示 KEEP_LAST 深度超过资源容量；Reader RELIABLE / Writer BEST_EFFORT、Deadline 或分区错误需要检查连线两端的最终策略。“未知流量控制器”需检查实例继承到的 Participant 控制器列表及异步发布模式。
+先在“网络与 QoS”查看参数当前值与继承值。`history.depth` 错误通常表示 KEEP_LAST 深度超过资源容量；Reader RELIABLE / Writer BEST_EFFORT、Deadline 或分区错误需要检查连线两端的最终策略。“未知流量控制器”需检查实例继承到的 Participant 控制器列表及异步发布模式。
 
 生成前的校验不能替代目标环境检查。DDS 端点创建失败时记录 `runtime.start().detail`，核对 `metadata/qos.effective.json`、内存、线程权限、共享目录和网络地址。不要修改生成头文件或元数据来试图热更新。完整操作见 [QoS 指南](FAST_DDS.md)。
