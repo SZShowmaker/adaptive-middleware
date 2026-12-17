@@ -102,6 +102,12 @@ try:
         page.locator('#redo').click()
         positions = page.locator('.flow-node').evaluate_all('(nodes) => Object.fromEntries(nodes.map(n => [n.dataset.app, Number(n.querySelector("rect").getAttribute("x"))]))')
         assert positions['camera_front'] < positions['fusion'] < positions['monitor']
+        assert page.locator('.edge-badge text').first.text_content() == '2'
+        before_navigation = page.evaluate('JSON.stringify([model,history,revision])')
+        page.locator('.flow-node[data-app=fusion]').press('Enter')
+        assert page.locator('.app h1').inner_text() == 'fusion'
+        page.locator('#flowTab').click()
+        assert page.evaluate('JSON.stringify([model,history,revision])') == before_navigation
         page.locator('.edge-badge').first.click()
         assert 'camera_front.out → fusion.incoming_0' in page.locator('#connectionDetail').inner_text()
         assert 'demo.Frame' in page.locator('#connectionDetail').inner_text()
@@ -127,6 +133,7 @@ try:
 
         cycle = fixture('feedback_loop', ['planner', 'controller', 'observer'], [('planner', 'controller'), ('controller', 'planner'), ('planner', 'planner')])
         open_model(cycle)
+        assert page.locator('.flow-node rect').evaluate_all('nodes => nodes[0].x.baseVal.value !== nodes[1].x.baseVal.value')
         # Every path stays inside the canvas, including the feedback and self-loop.
         assert page.locator('.edge-line').evaluate_all('''paths => paths.every(p => {
             const b=p.getBBox(), v=p.ownerSVGElement.viewBox.baseVal;

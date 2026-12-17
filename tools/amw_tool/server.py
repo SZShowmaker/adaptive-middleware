@@ -31,7 +31,7 @@ def create_server(project, config, port):
                 self.send_header('Content-Length',str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
-            elif path in ('/types.js','/qos.js','/someip.js','/type-picker.js','/workspace.js','/paths.js'):
+            elif path in ('/types.js','/qos.js','/someip.js','/type-picker.js','/workspace.js','/flow.js','/paths.js'):
                 data=(ROOT/'ui'/path[1:]).read_bytes();self.send_response(200);self.send_header('Content-Type','text/javascript; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
             elif path=='/api/someip-catalog':self.response({'schema':someip.SCHEMA,'defaults':someip.DEFAULTS})
             elif path=='/api/qos-catalog':self.response(qos.catalogue())

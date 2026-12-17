@@ -226,3 +226,14 @@ dialog::backdrop {background:#050a12bb}
  .port .peer:before {content:'→ '}
  .port.input .peer:before {content:'← '}
 }
+.flow-canvas {
+ display:flex;cursor:grab;touch-action:none;overscroll-behavior:contain;
+ background:radial-gradient(#273348 0.8px,transparent 1px) 0 0 / 20px 20px #0e1622;
+}
+.flow-canvas:active {cursor:grabbing}
+.flow-canvas svg {flex:none;margin:auto;user-select:none}
+.flow-node {cursor:pointer}
+.flow-node:focus-visible rect,.flow-node:hover rect {stroke:var(--accent);stroke-width:2.5}
+.flow-node .node-warning {fill:#ffcb73;font-size:12px}
+.flow-detail .row {float:right}
+#removeConnection {color:#ffb2ad}
