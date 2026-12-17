@@ -275,3 +275,6 @@ dialog::backdrop {background:#050a12bb}
 #resultMessages {padding:0;list-style:none;overflow-wrap:anywhere}
 #resultMessages li {margin:10px 0;color:#ffcc91}
 @media(max-width:550px){.guide-step {flex-wrap:wrap}.guide-step button {margin:0}}
+.import-list {max-height:42vh;overflow:auto}
+.import-row {display:grid;grid-template-columns:80px minmax(0,1fr) 80px;align-items:center;border-bottom:1px solid var(--line);padding:8px}
+.import-row strong {overflow-wrap:anywhere;font:13px var(--mono)}

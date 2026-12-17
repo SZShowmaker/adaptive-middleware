@@ -23,6 +23,8 @@ try:
         page.goto('http://127.0.0.1:18771');page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
         page.once('dialog',lambda d:d.accept('sample_workspace'));page.locator('#advancedTools > summary').click();page.locator('#newProject').click()
         page.locator('#file').set_input_files(str(ROOT/'tests/fixtures/sample-types.cmtypes.json'))
+        page.locator('.import-row').first.wait_for()
+        assert page.locator('.import-row').count()==22
         page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
         assert page.locator('#types .library-type').count()==22
         assert page.locator('#types').evaluate('n=>n.scrollHeight>n.clientHeight')

@@ -86,3 +86,74 @@ function removeType(type){
  }).catch(e=>report(e.message,true));
 }
 $('newType').onclick=()=>editType();
+
+// Preview changes by ID before committing the entire batch as a single edit.
+function previewImport(items,version){
+ const box=el('div'),summary=el('p'),list=el('div',undefined,'import-list');
+ const raw=el('details'),area=el('textarea');
+ raw.append(el('summary','查看或编辑 JSON'),area);
+ area.setAttribute('aria-label','导入的消息类型 JSON');
+ area.value=JSON.stringify(items,null,2);
+ box.append(summary,list,raw);
+ let previewed=area.value;
+ function draw(batch){
+  const versions=new Map(model.types.types.map(t=>[t.id,t.version]));
+  let added=0,replaced=0,conflicts=0;
+  list.replaceChildren();
+  for(const type of batch){
+   if(!type||typeof type.id!=='string'||typeof type.version!=='string')throw Error('每个类型都需要 ID 和版本');
+   const row=el('div',undefined,'import-row');
+   if(!versions.has(type.id)){
+    added++;
+    row.append(el('span','新增','tag'));
+   }else if(versions.get(type.id)===type.version){
+    replaced++;
+    row.append(el('span','替换','unsaved'));
+   }else{
+    conflicts++;
+    row.append(el('span','版本冲突','error'));
+   }
+   row.append(el('strong',type.id),el('small',type.version));
+   list.append(row);
+   versions.set(type.id,type.version);
+  }
+  summary.textContent='新增 '+added+' 项 · 替换 '+replaced+' 项 · 版本冲突 '+conflicts+' 项';
+ }
+ draw(items);
+ modal('导入类型预览',box,async()=>{
+  const batch=await api('parse',{text:area.value});
+  if(version!==revision)throw Error('工程已修改，请重新导入类型');
+  if(!Array.isArray(batch)||!batch.length)throw Error('请提供非空的类型列表');
+  if(area.value!==previewed){
+   draw(batch);
+   previewed=area.value;
+   raw.open=false;
+   throw Error('预览已更新，请核对后再次点击应用');
+  }
+  const merged=new Map(model.types.types.map(t=>[t.id,t]));
+  for(const type of batch){
+   const prior=merged.get(type.id);
+   if(prior&&prior.version!==type.version)throw Error('类型 '+type.id+' 已有版本 '+prior.version+'：同一项目只允许一个版本');
+   merged.set(type.id,type);
+  }
+  change(()=>model.types.types=[...merged.values()]);
+  $('search').value='';
+  $('typeFilter').value='all';
+  renderTypeLibrary();
+  setWorkspaceView('types');
+ });
+}
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const version=revision,items=[];
+ try{
+  for(const file of e.target.files){
+   const value=await api('parse',{text:await file.text()});
+   if(value.format_version!==1||!Array.isArray(value.types))throw Error('需要 format_version=1 的类型库');
+   items.push(...value.types);
+  }
+  if(version!==revision)throw Error('工程已修改，请重新导入类型');
+  previewImport(items,version);
+ }catch(error){report(error.message,true)}
+ finally{e.target.value=''}
+};

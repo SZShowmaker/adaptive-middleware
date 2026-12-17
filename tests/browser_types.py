@@ -46,6 +46,8 @@ try:
         imported={'format_version':1,'types':[{'id':'vehicle.Category','version':'2.0.0','kind':'enum','enumerators':['Unknown']}]}
         page.locator('#file').set_input_files({'name':'second-version.json','mimeType':'application/json','buffer':json.dumps(imported).encode()})
         page.locator('#dialog').wait_for(state='visible')
+        assert '版本冲突 1 项' in page.locator('#dialogBody').inner_text()
+        assert 'vehicle.Category' in page.locator('.import-row').inner_text()
         messages=[]
         page.once('dialog',lambda d:(messages.append(d.message),d.accept()))
         page.locator('#apply').click()
