@@ -83,7 +83,22 @@ try:
             assert page.locator('.flow-edge').count() == len(model['project']['connections'])
 
         branching = fixture('vehicle_pipeline', ['camera_front', 'camera_rear', 'fusion', 'monitor', 'recorder'], [('camera_front', 'fusion'), ('camera_rear', 'fusion'), ('fusion', 'monitor'), ('camera_front', 'monitor')])
+        page.locator('#validate').click()
+        page.wait_for_selector('#resultMessages li')
         open_model(branching)
+        assert page.locator('#resultMessages').is_hidden()
+        assert page.locator('#status').inner_text() == '校验通过'
+        pending_validation = []
+        page.route('**/api/validate', lambda route: pending_validation.append(route))
+        with page.expect_request('**/api/validate'):
+            page.locator('#validate').click()
+        page.locator('#undo').click()
+        pending_validation[0].fulfill(status=422, json={'error': 'stale error'})
+        page.wait_for_function("!document.getElementById('validate').disabled")
+        assert page.locator('#status').inner_text() == '待校验'
+        assert page.locator('#resultMessages').is_hidden()
+        page.unroute('**/api/validate')
+        page.locator('#redo').click()
         positions = page.locator('.flow-node').evaluate_all('(nodes) => Object.fromEntries(nodes.map(n => [n.dataset.app, Number(n.querySelector("rect").getAttribute("x"))]))')
         assert positions['camera_front'] < positions['fusion'] < positions['monitor']
         page.locator('.edge-badge').first.click()
@@ -137,7 +152,8 @@ try:
         page.locator('#appsTab').click()
         page.locator('#addApp').click()
         pending[0].continue_()
-        page.wait_for_function("document.getElementById('status').textContent === '草稿已保存'")
+        page.wait_for_function("!document.getElementById('save').disabled")
+        assert page.locator('#status').inner_text() == '待校验'
         assert page.locator('#projectState').inner_text() == '未保存更改'
         page.locator('#undo').click()
         assert page.locator('#projectState').inner_text() == '草稿已保存'

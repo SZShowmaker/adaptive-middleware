@@ -34,7 +34,7 @@ main.workbench{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;p
 const token='__TOKEN__';let model,history=[],future=[],revision=0,generationRevision=0,savedSnapshot=null,hasSaved=false;const $=id=>document.getElementById(id);const clone=x=>JSON.parse(JSON.stringify(x));
 function el(tag,text,cls){let x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x}
 function change(fn){let old=clone(model);try{fn();if(typeof pruneSomeip==='function')pruneSomeip();history.push(old);if(history.length>50)history.shift();future=[];revision++;render()}catch(e){model=old;render();throw e}}
-function report(text,error=false){$('result').textContent='';$('status').textContent=text;$('status').className=error?'error':'';$('resultMessages').replaceChildren();$('resultMessages').hidden=true;if(error){const item=el('li',text);$('resultMessages').append(item);$('resultMessages').hidden=false;}}
+function report(text,error=false){$('resultDetails').open=false;$('result').textContent='';$('status').textContent=text;$('status').className=error?'error':'';$('resultMessages').replaceChildren();$('resultMessages').hidden=true;if(error){const item=el('li',text);$('resultMessages').append(item);$('resultMessages').hidden=false;}}
 async function api(action,data){let r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-AMW-Token':token},body:JSON.stringify(data)});let v=await r.json();if(!r.ok)throw Error(v.error);return v}
 function modal(title,node,apply,ready=()=>true){$('dialogTitle').textContent=title;$('dialogBody').replaceChildren(node);$('apply').disabled=!ready();$('apply').onclick=async()=>{try{$('apply').disabled=true;await apply();$('dialog').close()}catch(e){alert(e.message)}finally{$('apply').disabled=!ready()}};$('dialog').showModal()}
 $('cancel').onclick=()=>$('dialog').close();
@@ -53,7 +53,12 @@ function modeLabel(deployment){
  return 'Fast DDS · Binary · '+size;
 }
 $('payloadMode').onclick=()=>model.deployment.binding==='fastdds'?openQos(null,'global'):openSomeip();
+let displayedRevision = -1;
 function render(){
+ if(displayedRevision!==revision){
+  displayedRevision=revision;
+  report('待校验');
+ }
  $('binding').value=model.deployment.binding;
  $('payloadMode').disabled=false;
  $('payloadMode').textContent=modeLabel(model.deployment);
@@ -340,10 +345,42 @@ $('addApp').onclick=()=>{let id=prompt('App ID');if(id)change(()=>{if(model.proj
 $('search').oninput=()=>renderTypeLibrary();$('edit').onclick=()=>editJson('编辑完整工程模型（未支持的字段会在校验时提示）',model,m=>change(()=>model=m));
 $('undo').onclick=()=>{if(history.length){future.push(clone(model));model=history.pop();revision++;render()}};$('redo').onclick=()=>{if(future.length){history.push(clone(model));model=future.pop();revision++;render()}};
 $('import').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let imported=[];for(const f of e.target.files){let t=await api('parse',{text:await f.text()});if(t.format_version!==1||!Array.isArray(t.types))throw Error('需要 format_version=1 的类型库');imported.push(...t.types)}editJson('导入预览：同 ID / 版本将替换，同 ID 不同版本将拒绝',imported,items=>{const versions=new Map(model.types.types.map(t=>[t.id,t.version]));for(const t of items){if(versions.has(t.id)&&versions.get(t.id)!==t.version)throw Error('类型 '+t.id+' 已有版本 '+versions.get(t.id)+'：同一项目只允许一个版本');versions.set(t.id,t.version)}change(()=>{for(const t of items){let i=model.types.types.findIndex(x=>x.id===t.id&&x.version===t.version);if(i>=0)model.types.types[i]=t;else model.types.types.push(t)}})})}catch(e){report(e.message,true)}e.target.value=''};
-$('open').onclick=()=>$('projectFile').click();$('projectFile').onchange=async e=>{try{let m=await api('parse',{text:await e.target.files[0].text()});await api('validate',m);change(()=>model=m)}catch(e){report(e.message,true)}};
+$('open').onclick=()=>$('projectFile').click();$('projectFile').onchange=async e=>{const version=revision;
+ try{
+  const m=await api('parse',{text:await e.target.files[0].text()});
+  const result=await api('validate',m);
+  if(version!==revision)throw Error('工程已修改，请重新打开工程包');
+  change(()=>model=m);
+  report('校验通过');
+  showResult(result);
+ }catch(e){report(e.message,true)}
+ finally{e.target.value=''}};
 $('export').onclick=()=>{let a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(model,null,2)],{type:'application/json'}));a.href=url;a.download=model.project.project_id+'.amw.json';a.click();URL.revokeObjectURL(url)};
-for(const action of ['save','validate'])$(action).onclick=async()=>{try{const submitted=clone(model);$(action).disabled=true;report(action==='save'?'正在保存草稿…':'正在校验…');let v=await api(action,submitted);if(action==='save'){savedSnapshot=JSON.stringify(submitted);hasSaved=true;renderIdentity();}report(action==='save'?'草稿已保存':'校验通过');showResult(v)}catch(e){report(e.message,true)}finally{$(action).disabled=false}};
-$('generate').onclick=async()=>{if(generationBusy)return;generationBusy=true;$('generate').disabled=true;try{const submitted=clone(model),submittedRevision=revision,submittedRoot=deliveryRoot;await api('generate',{bundle:submitted,delivery_root:submittedRoot});generationRevision=submittedRevision;$('cancelGeneration').disabled=false;report('正在生成，编辑界面仍可使用');let timer=setInterval(async()=>{try{let job=await(await fetch('/api/job')).json();if(job.status!=='running'){clearInterval(timer);generationBusy=false;refreshGenerationPaths();$('cancelGeneration').disabled=true;report(job.status==='done'?'生成完成：请交付 '+job.output+(revision!==generationRevision||deliveryRoot!==submittedRoot?'；模型或生成位置已修改，请重新生成':''):'生成失败',job.status!=='done');showResult(job)}}catch(e){clearInterval(timer);generationBusy=false;refreshGenerationPaths();$('cancelGeneration').disabled=true;report(e.message,true)}},500)}catch(e){generationBusy=false;refreshGenerationPaths();report(e.message,true)}};
+// Never attach a late validation response to another edit or another project.
+let operation=0;
+for(const action of ['save','validate'])$(action).onclick=async()=>{
+ const submitted=clone(model), version=revision, request=++operation;
+ const saving=action==='save';
+ $(action).disabled=true;
+ report(saving?'正在保存草稿…':'正在校验…');
+ try{
+  const result=await api(action,submitted);
+  if(saving){
+   savedSnapshot=JSON.stringify(submitted);
+   hasSaved=true;
+   renderIdentity();
+  }
+  if(request!==operation||revision!==version)return;
+  report(saving?'草稿已保存':'校验通过');
+  showResult(result);
+ }catch(e){
+  if(request===operation&&revision===version)report(e.message,true);
+  else if(saving)alert('草稿保存失败（'+submitted.project.project_id+'）：'+e.message);
+ }finally{
+  $(action).disabled=false;
+ }
+};
+$('generate').onclick=async()=>{if(generationBusy)return;operation++;generationBusy=true;$('generate').disabled=true;try{const submitted=clone(model),submittedRevision=revision,submittedRoot=deliveryRoot;await api('generate',{bundle:submitted,delivery_root:submittedRoot});generationRevision=submittedRevision;$('cancelGeneration').disabled=false;report('正在生成，编辑界面仍可使用');let timer=setInterval(async()=>{try{let job=await(await fetch('/api/job')).json();if(job.status!=='running'){clearInterval(timer);generationBusy=false;refreshGenerationPaths();$('cancelGeneration').disabled=true;report(job.status==='done'?'生成完成：请交付 '+job.output+(revision!==generationRevision||deliveryRoot!==submittedRoot?'；模型或生成位置已修改，请重新生成':''):'生成失败',job.status!=='done');showResult(job)}}catch(e){clearInterval(timer);generationBusy=false;refreshGenerationPaths();$('cancelGeneration').disabled=true;report(e.message,true)}},500)}catch(e){generationBusy=false;refreshGenerationPaths();report(e.message,true)}};
 $('cancelGeneration').onclick=()=>api('cancel',{}).then(()=>report('已请求取消，等待生成器退出')).catch(e=>report(e.message,true));
 window.addEventListener('DOMContentLoaded',()=>Promise.all([fetch('/api/model').then(r=>r.json()),fetch('/api/editor-config').then(r=>r.json())]).then(([m,config])=>{fastddsDefaults=config.fastdds_defaults;initializePaths(config);model=m;savedSnapshot=JSON.stringify(m);render();report('就绪：'+model.deployment.binding+' 发布订阅')}).catch(e=>report(e.message,true)));
 </script><script src="/type-picker.js"></script><script src="/workspace.js"></script><script src="/paths.js"></script><script src="/types.js"></script><script src="/qos.js"></script><script src="/someip.js"></script></html>
