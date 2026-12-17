@@ -1,6 +1,6 @@
 # 在界面中配置 QoS 和默认策略
 
-Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_validation 必须 false；普通 SHM Transport 保留。历史内存默认 dynamic_reusable，显式配置仍可覆盖；Reliable 端点必须配 CM overflow=reject。点击工程栏的模式按钮，进入“项目网络与默认 QoS”。binary 单条消息上限为 1 字节至 16 MiB，默认 1 MiB，独立于队列预算。typed 隐藏此输入框，切回 binary 时保留已设置的上限。详见 [二进制接入](../app-guide/BINARY.md)。
+Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_validation 必须 false；普通 SHM Transport 保留。历史内存默认 dynamic_reusable，显式配置仍可覆盖；Reliable 端点必须配 CM overflow=reject。点击工程栏的模式按钮，进入“载荷模式”。binary 单条消息上限为 1 字节至 16 MiB，默认 1 MiB，独立于队列预算。typed 隐藏此输入框，切回 binary 时保留已设置的上限。详见 [二进制接入](../app-guide/BINARY.md)。
 
 此页配置仅在选择 **Fast DDS** 时生效。选择 vSomeIP 后界面提供独立的 ID/部署/SD/UDP-TCP/资源配置，公共 CM 队列仍可设置，见 [SOME/IP 指南](SOMEIP.md)。
 
@@ -14,7 +14,7 @@ Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_val
 
 打开终端给出的网址，直接点击“校验”，再点击“生成 AmwKit”。默认 demo 为 typed，无需填写新的 QoS 字段，demo 工程的默认 GUI 交付目录是 `out/delivery/demo/AmwKit/`，其他工程按工程 ID 分目录。
 
-新建策略时，输入名称并点击“新建默认策略”，即可得到可使用的策略。无需把表单中的默认值逐个保存。每个开放字段都有默认值，界面显示当前值、继承值以及是否已自定义。“恢复继承”只清除该字段的覆盖；“整份策略恢复默认”清除该策略的队列和 DDS 覆盖，使用前应留意它可能被多个实例引用。
+在“消息策略模板”中展开“管理策略”，输入名称并点击“新建默认策略”，即可得到可使用的策略。无需把表单中的默认值逐个保存。每个开放字段都有默认值，界面显示当前值、继承值以及是否已自定义。“恢复继承”只清除该字段的覆盖；“整份策略恢复默认”清除该策略的队列和 DDS 覆盖，使用前应留意它可能被多个实例引用。
 
 默认采用 best_effort、volatile、KEEP_LAST 深度 16；DDS 样本上限与初始分配为 16，可靠写入最大阻塞时间为 20 ms；CM 队列为 16 个样本、4 MiB，满时丢弃最旧样本。Deadline、Lifespan 和活性租约默认无限；DDS 发布为同步模式，Data-sharing 默认关闭。普通 SHM 由独立网络开关控制。
 
@@ -33,11 +33,15 @@ Fast DDS binary 模式只支持 XCDR1，Data-sharing 必须 off、force_type_val
 
 Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共享模板影响所有引用它的实例或端点；只想修改某个消息时，先“复制当前策略”，再按下一节给目标端点选择新策略。
 
+“网络与发现”管理 Domain、普通共享内存、网卡和发现对端。更改后切换到其他配置页，未应用的内容仍保留在本次窗口中。点击“应用”一次提交各页修改，点击“取消”放弃本次修改。
+
+“常用参数”优先显示可靠性、持久性、历史模式和深度。选择“全部参数”可检查高级设置，选择“仅看自定义”只显示当前 DDS 实体显式覆盖的字段。常用视图中输入 DDS 参数名也会检索高级字段，例如 `deadline.period`。清空搜索返回当前筛选范围。“恢复继承”删除当前字段的显式覆盖。
+
 ## 3. 实例、端点与分组参数
 
-“实例与消息策略分配”中，先选择部署实例，再选择实例默认消息策略。选择具体输入或输出消息后，可用下拉框设置端点策略覆盖，或恢复继承。下面会显示该端点的完整有效值。“编辑所用策略”跳转到对应模板；它不会自动创建仅属于该端点的新模板。
+“实例与消息策略分配”中，先选择部署实例，再选择实例默认消息策略。选择具体输入或输出消息后，可用下拉框设置端点策略覆盖，或恢复继承。常用生效值直接显示，展开“全部生效参数”查看完整结果。也可以在应用消息表点击消息，再选择实例直接进入对应端点。“编辑所用策略”跳转到对应模板；它不会自动创建仅属于该端点的新模板。
 
-模板中的 `Topic` 值作为对应 Reader/Writer 同名字段的默认值，Reader/Writer 显式覆盖优先。同一个 Runtime 共用 Participant、Publisher 和 Subscriber；这些参数在“项目网络与默认 QoS”中设置，也可以在具体实例中覆盖。实例覆盖以整个字段为单位，例如替换一份列表或资源分配结构。
+模板中的 `Topic` 值作为对应 Reader/Writer 同名字段的默认值，Reader/Writer 显式覆盖优先。同一个 Runtime 共用 Participant、Publisher 和 Subscriber；这些参数在“工程默认 QoS”中设置，也可以在具体实例中覆盖。实例覆盖以整个字段为单位，例如替换一份列表或资源分配结构。
 
 生效顺序如下：
 

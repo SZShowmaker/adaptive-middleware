@@ -21,7 +21,7 @@ try:
         page.goto('http://127.0.0.1:18779');page.wait_for_function("document.getElementById('status').textContent.includes('就绪')")
         original=page.evaluate('JSON.stringify(model)')
         def global_settings():
-            page.locator('#deployment').click();page.locator('#qosView').select_option('global')
+            page.locator('#deployment').click();page.locator('#qosView [data-view=global]').click()
         def apply():
             page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
         def field(key):
@@ -67,7 +67,8 @@ try:
         page.locator('#redo').click()
         mode.click();field('fastdds.payload_mode').select_option('typed')
         assert not field('fastdds.max_payload_bytes').count()
-        page.select_option('#qosView','policies')
+        page.click('#qosView [data-view=policies]')
+        page.select_option('#qosLevel','all')
         field('data_sharing.kind').select_option('auto')
         field('representation.kinds[0]').select_option('xcdr2')
         page.select_option('#qosScope','reader')

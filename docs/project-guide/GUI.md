@@ -1,6 +1,6 @@
 # 用界面配置、生成和保存一个工程
 
-工程栏显示当前通信组件和载荷模式。点击“Fast DDS · Binary · 1 MiB”或“Fast DDS · Typed”可直接进入“项目网络与默认 QoS”，选择载荷模式。只有 binary 显示单条消息上限，应用负责字节编码和解析。迁移与可靠命令策略见 [二进制接入](../app-guide/BINARY.md)。
+工程栏显示当前通信组件和载荷模式。点击“Fast DDS · Binary · 1 MiB”或“Fast DDS · Typed”可直接进入“载荷模式”，选择载荷模式。只有 binary 显示单条消息上限，应用负责字节编码和解析。迁移与可靠命令策略见 [二进制接入](../app-guide/BINARY.md)。
 
 前提：按 [环境指南](START.md) 安装 Python 依赖，并配置所选组件的三平台 SDK。
 

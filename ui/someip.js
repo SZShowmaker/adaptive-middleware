@@ -12,7 +12,7 @@ function pruneSomeip(){
   for(const port of Object.keys(s.instances[id].ports||{}))if(!(port in instance.provides))delete s.instances[id].ports[port];
  }
 }
-async function openCommunication(instance=null){if(model.deployment.binding==='vsomeip')return openSomeip(instance);return openQos(instance)}
+async function openCommunication(instance=null,endpoint=''){if(model.deployment.binding==='vsomeip')return openSomeip(instance);return openQos(instance,'policies',endpoint)}
 $('deployment').onclick=()=>openCommunication();
 $('binding').onchange=async()=>{
  const next=$('binding').value;if(next===model.deployment.binding)return;
@@ -41,8 +41,8 @@ async function openSomeip(initialInstance=null){
   const [catalog,draft]=await Promise.all([someipCataloguePromise,api('someip-defaults',model)]);
   if(rev!==revision)throw Error('工程已修改，请重新打开配置');
   const s=draft.deployment.someip,props=catalog.schema.properties;
-  const body=el('div'),tabs=select([['outputs','输出与外部接口'],['hosts','部署节点'],['instances','实例与服务端口'],['network','服务发现与资源'],['queues','公共队列策略']]),area=el('div'),error=el('p',undefined,'error');
-  tabs.id='someipView';tabs.setAttribute('aria-label','SOME/IP 配置范围');tabs.value=initialInstance?'instances':'outputs';error.id='someipError';error.setAttribute('role','alert');
+  const body=el('div'),tabs=settingsSections('someipView','SOME/IP 配置范围',[['outputs','输出与外部接口'],['hosts','部署节点'],['instances','实例与服务端口'],['network','服务发现与资源'],['queues','公共队列策略']],initialInstance?'instances':'outputs',draw),area=el('div'),error=el('p',undefined,'error');
+  tabs.classList.add('settings-head');error.id='someipError';error.setAttribute('role','alert');
   body.append(el('p','所有字段已填默认值，按需修改。输出可分别选择 UDP 或 TCP；输入继承来源输出。外部应用必须与 ID、版本和消息编码一致。'),tabs,area,error);
   const labels={multicast:'SD IPv4 组播地址',port:'SD UDP 端口',initial_delay_min:'首次发送最小延迟（ms）',initial_delay_max:'首次发送最大延迟（ms）',repetitions_base_delay:'重发基础间隔（ms）',repetitions_max:'重发次数',ttl:'服务 / 订阅 TTL（秒）',cyclic_offer_delay:'周期 Offer 间隔（ms）',request_response_delay:'SD 响应延迟（ms）',service_id:'Service ID',major:'Major 版本',minor:'Minor 版本',event_id:'Event ID',eventgroup_id:'Eventgroup ID',transport:'业务传输',cycle_ms:'重复发送周期（ms，0 仅主动发布）',address:'节点 IPv4 地址',routing:'路由宿主（空为生成器优先选择提供者）',host:'部署节点',client_id:'Client ID',external:'外部应用（仅声明契约，不生成可运行实例）',instance_id:'Instance ID',udp_port:'UDP 服务端口',tcp_port:'TCP 服务端口',network:'本机路由命名空间',log_level:'vSomeIP 日志级别',max_payload_bytes:'消息体上限（字节）',endpoint_queue_bytes:'通信发送队列上限（字节）',startup_timeout_ms:'启动超时（ms）',queue_samples:'CM 队列样本上限',queue_bytes:'CM 队列字节上限',overflow:'CM 队列溢出策略'};
   function fields(parent,schema,value,prefix,exclude=[]){
@@ -90,7 +90,7 @@ async function openSomeip(initialInstance=null){
     const id=el('input'),add=el('button','新增默认队列策略');id.setAttribute('aria-label','新队列策略 ID');add.onclick=()=>{if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(id.value)||draft.deployment.policies[id.value]){error.textContent='请输入唯一策略 ID';return}draft.deployment.policies[id.value]={};draw()};area.append(id,add);
    }
   }
-  tabs.onchange=draw;draw();
+  draw();
   modal('SOME/IP 通信配置',body,async()=>{
    if(rev!==revision)throw Error('工程已修改，请重新打开配置');
    try{await api('validate',draft)}catch(e){error.textContent=e.message;throw e}

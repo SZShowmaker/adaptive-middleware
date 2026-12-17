@@ -21,9 +21,9 @@ try:
         page.get_by_label('demo.Perception.frame.event_id',exact=True).fill('32770')
         page.once('dialog',lambda d:d.accept());page.locator('#apply').click();page.wait_for_function("document.getElementById('someipError').textContent.includes('duplicate')")
         page.get_by_label('demo.Perception.frame.event_id',exact=True).fill('32769')
-        page.locator('#someipView').select_option('network');page.get_by_label('sd.ttl',exact=True).fill('4')
-        page.locator('#someipView').select_option('hosts');assert page.get_by_label('local.address',exact=True).input_value()=='127.0.0.1'
-        page.locator('#someipView').select_option('queues');page.get_by_label('state.queue_samples',exact=True).fill('32')
+        page.locator('#someipView [data-view=network]').click();page.get_by_label('sd.ttl',exact=True).fill('4')
+        page.locator('#someipView [data-view=hosts]').click();assert page.get_by_label('local.address',exact=True).input_value()=='127.0.0.1'
+        page.locator('#someipView [data-view=queues]').click();page.get_by_label('state.queue_samples',exact=True).fill('32')
         page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
         assert page.evaluate('model.deployment.someip.sd.ttl')==4
         assert page.evaluate('model.deployment.policies.state.queue_samples')==32

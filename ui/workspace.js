@@ -272,3 +272,26 @@ function showResult(value){
  const messages=value.error?[value.error]:value.warnings||[];
  $('resultMessages').replaceChildren(...messages.map(message=>el('li',message)));$('resultMessages').hidden=!messages.length;
 }
+
+// Settings sections share a single draft and a single Apply/Cancel boundary.
+function settingsSections(id,label,items,initial,redraw){
+ const bar=el('div',undefined,'sections');
+ bar.id=id;
+ bar.setAttribute('role','group');
+ bar.setAttribute('aria-label',label);
+ bar.activate=value=>{
+  bar.value=value;
+  for(const button of bar.children)button.setAttribute('aria-pressed',String(button.dataset.view===value));
+ };
+ for(const [key,name] of items){
+  const button=action(name,()=>{
+   bar.activate(key);
+   redraw();
+   $('dialog').scrollTop=0;
+  });
+  button.dataset.view=key;
+  bar.append(button);
+ }
+ bar.activate(initial);
+ return bar;
+}

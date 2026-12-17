@@ -25,7 +25,21 @@ try:
         def open_qos():page.locator('#deployment').click();page.locator('#qosView').wait_for()
         def apply():page.locator('#apply').click();page.locator('#dialog').wait_for(state='hidden')
         def field(key):return page.locator('.qos-field[data-qos-key="'+key+'"]')
+        page.locator('#appList [data-app=producer]').click()
+        page.locator('[data-endpoint="perception.frame"]').click()
+        page.locator('#messageBody button').filter(has_text='camera_front').click()
+        assert page.locator('#qosEndpoint').input_value()=='perception.frame'
+        assert page.locator('.effective').count() >= 4
+        page.locator('#qosView [data-view=network]').click()
+        assert page.get_by_label('transport.domain',exact=True).is_visible()
+        page.locator('#cancel').click()
+        assert page.evaluate('JSON.stringify(model)')==snapshot
         open_qos()
+        assert field('deadline.period').is_hidden()
+        search=page.get_by_label('搜索 QoS 参数',exact=True)
+        search.fill('deadline.period')
+        assert field('deadline.period').is_visible()
+        search.fill('')
         assert field('history.depth').locator('input[type=number]').input_value()=='16'
         assert field('reliability.kind').locator('select').input_value()=='best_effort'
         apply();assert page.evaluate('JSON.stringify(model)')==snapshot
@@ -36,6 +50,9 @@ try:
         assert messages and page.evaluate('JSON.stringify(model)')==snapshot
         field('history.depth').locator('input[type=number]').fill('8')
         field('reliability.kind').locator('select').select_option('reliable')
+        page.select_option('#qosLevel','changed')
+        assert field('history.depth').is_visible() and not field('deadline.period').is_visible()
+        page.select_option('#qosLevel','all')
         field('publish_mode.kind').locator('select').select_option('asynchronous')
         field('properties').get_by_role('button',name='properties 增加一项',exact=True).click()
         field('properties').get_by_label('properties[0].name',exact=True).fill('application.team')
@@ -52,17 +69,17 @@ try:
         page.locator('#undo').click();assert page.evaluate('JSON.stringify(model)')==snapshot
         page.locator('#redo').click();assert page.evaluate('JSON.stringify(model)')==changed
         # New policy is usable without filling its QoS fields.
-        open_qos();page.get_by_label('新策略 ID',exact=True).fill('fresh')
+        open_qos();page.locator('.policy-actions summary').click();page.get_by_label('新策略 ID',exact=True).fill('fresh')
         page.get_by_role('button',name='新建默认策略',exact=True).click();apply()
         assert page.evaluate('JSON.stringify(model.deployment.policies.fresh)')=='{}'
         # Configure an endpoint with a different reusable policy using selectors.
-        open_qos();page.locator('#qosView').select_option('instances')
+        open_qos();page.locator('#qosView [data-view=instances]').click()
         page.locator('#qosInstance').select_option('camera_front')
         page.locator('#qosEndpoint').select_option('perception.health')
         page.get_by_label('端点策略覆盖',exact=True).select_option('fresh');apply()
         page.locator('#validate').click();page.wait_for_function("document.getElementById('status').textContent==='校验通过'")
         # Project publisher/subscriber settings are independently editable.
-        open_qos();page.locator('#qosView').select_option('global')
+        open_qos();page.locator('#qosView [data-view=defaults]').click()
         for scope in ('publisher','subscriber'):
             page.locator('#qosScope').select_option(scope)
             field('partition.names').get_by_role('button',name='partition.names 增加一项',exact=True).click()

@@ -71,8 +71,6 @@ dialog > .row{position:sticky;bottom:-14px;background:#182235;padding:12px 0;bor
 .reference-link{display:block;text-align:left;max-width:100%;overflow-wrap:anywhere;font-size:12px}
 .type-description{line-height:1.7}
 .path-preview{overflow-wrap:anywhere;line-height:1.8}
-@media(max-width:700px){.delivery-location{padding:6px 12px}
-}
 .mode-note{color:#bae6fd;line-height:1.6}
 
 .mode-conflict{position:sticky;bottom:52px;padding:10px 12px;background:#402f18;color:#fde68a;border:1px solid #96652b;border-radius:8px;overflow-wrap:anywhere}
@@ -154,7 +152,7 @@ footer {border-top:1px solid var(--line);padding:4px 18px;font-size:12px;color:v
 .error,#status.error {color:#ffaaa4}
 #resultDetails {margin:0;flex:none}
 #resultDetails summary {color:var(--accent)}
-.results {position:fixed;bottom:48px;left:14px;width:min(720px,95vw);max-height:45vh;overflow:auto;padding:14px;color:#dfe7f6}
+.results {position:fixed;bottom:48px;left:14px;width:min(720px,calc(100vw - 28px));max-height:45vh;overflow:auto;padding:14px;color:#dfe7f6}
 .results .row {justify-content:space-between}
 #projectStats {white-space:nowrap}
 #editGenerationPath {margin-left:auto;padding:4px 6px;background:none;border:none;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -237,3 +235,35 @@ dialog::backdrop {background:#050a12bb}
 .flow-node .node-warning {fill:#ffcb73;font-size:12px}
 .flow-detail .row {float:right}
 #removeConnection {color:#ffb2ad}
+/* Communication settings */
+#dialog:has(.settings-head) {width:min(1100px,96vw);height:88dvh;scroll-padding:115px 0 95px}
+.settings-head {position:sticky;top:-18px;z-index:3;background:#182235;border-bottom:1px solid #39475b;padding:10px 0;margin-bottom:15px}
+.sections {display:flex;gap:2px;flex-wrap:wrap}
+.sections button {background:none;border-color:transparent}
+.sections [aria-pressed=true] {color:#badeff;background:#1e406a;border-color:#355a83}
+.mode-note {margin-left:auto;font-size:13px}
+#dialog:has(.settings-head)>.row {position:absolute;inset:auto 18px 0}
+#dialog[open]:has(.settings-head) {display:flex;flex-direction:column;overflow:hidden}
+#dialog:has(.settings-head) #dialogBody {overflow:auto;min-height:0;flex:1;margin-bottom:52px;scroll-padding:68px 0 10px}
+#dialogBody .settings-head {top:0}
+#dialog:has(.settings-head) .mode-conflict {bottom:0}
+.filters {background:#121c2b;padding:7px;border-radius:7px;margin:12px 0}
+.filters input {flex:1;min-width:170px}
+.filters small {margin-left:auto}
+.field-group summary {font-weight:600}
+.qos-field[data-qos-key] {display:grid;grid-template-columns:40% minmax(0,1fr);gap:3px 14px;border:none;border-bottom:1px solid #304158;border-radius:0;margin:0;padding:9px 4px}
+.qos-field>.row {grid-column:1;grid-row:1}
+.qos-field>.row button {background:transparent;color:var(--accent);border:none;padding:2px 4px;font-size:12px}
+.qos-field[data-custom=false]>.row button,.qos-field[data-custom=false] .inherited {display:none}
+.qos-field>.qos-inputs {min-width:0;grid-column:2;grid-row:1/3;align-self:center}
+.qos-field>.muted,.qos-field>.inherited {grid-column:1/-1;margin:0}
+.qos-field small {overflow-wrap:anywhere}
+.qos-field[data-custom=true]>.row small {color:#70dcc2}
+.qos-control>label {margin:3px 0}
+.effective {display:grid;grid-template-columns:1fr 1fr;padding:9px;border-bottom:1px solid var(--line)}
+.effective code {color:var(--accent)}
+@media(max-width:760px){
+ .qos-field[data-qos-key] {display:block}
+ #dialog .settings-head {position:static}
+ .filters input {min-width:105px}
+}
