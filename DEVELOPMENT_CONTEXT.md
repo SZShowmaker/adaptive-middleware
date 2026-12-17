@@ -32,7 +32,9 @@
 | 文档导航 | [三条阅读路线](docs/README.md)：工程配置、应用接入、中间件维护。 |
 | 验证执行 / 能力边界 | [验证方法](docs/development/TESTING.md) / [支持范围](docs/reference/SUPPORT.md)。 |
 
-工作台默认展示数据流总览。按应用查看输入输出、对端和策略，独立的类型库支持引用导航，校验结果随编辑失效。工程栏显示绑定、接口模式和 binary 消息上限，可直接进入配置。新工程采用 Fast DDS binary，仅沿用 transport，使用空的 state 默认策略。QoS 表单按参数目录锁定 binary 固定值，按端点策略和可靠性提示冲突，用户可预览并修正，应用前可取消。typed 隐藏字节上限。
+工作台默认展示数据流总览，连线标注订阅消息数。点击应用可筛选输入输出，从消息详情跳转到实例端点配置。类型库支持引用导航和批量导入预览。常见校验错误提供配置入口，编辑后旧结果失效。
+
+工程栏显示绑定、接口模式和 binary 消息上限，可直接进入配置。新工程采用 Fast DDS binary，仅沿用 transport，使用空的 state 默认策略。QoS 表单默认展示常用参数，可搜索、查看全部或仅看自定义。表单按参数目录锁定 binary 固定值，按端点策略和可靠性提示冲突，用户可预览并修正，应用前可取消。typed 隐藏字节上限。
 
 草稿以不可变 .revisions 快照和 project.cm.json 原子入口保存，允许未完成配置重新进入 GUI；生成仍执行完整校验。四个示例 ID 独立，模型拒绝无部署 App、Windows 保留工程名及非有限 JSON 数值。dependencies.lock.json 是 CMake/Python/交付版本源；schema 公共 definitions 单点维护，UI 使用 catalogue 的默认值和映射。
 
@@ -46,4 +48,4 @@
 
 公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。binary 目录精简验证包含受控包重新生成、手改拒绝和模式切换；native 三种模式手册编译、binary 隔离网络收发与订阅重启通过。端点代码和有效 QoS/路由与精简前保持一致，Windows/ARM/板端未因此重验。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
 
-工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。当前公开版通过外部 SDK 配置运行的结果为 72 项 Python、binary/typed/vSomeIP/QoS 四组 CTest（6/6、6/6、7/7、1/1）及三模式随包手册构建通过；Linux Chromium 的 10 个浏览器脚本通过，覆盖载荷模式、新建工程、策略冲突修正和生成交付。新增修改未做 Windows、ARM/板端或跨机重验。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
+工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。当前公开版通过外部 SDK 配置运行的结果为 72 项 Python、binary/typed/vSomeIP/QoS 四组 CTest（6/6、6/6、7/7、1/1）及三模式随包手册构建通过。Linux Chromium 的 10 个脚本覆盖工作台导航、保存与撤销、类型导入、通信策略和生成交付。Windows Chrome 访问 WSL 服务的检查仅覆盖界面操作，未重测 Windows 原生运行库、ARM/板端或跨机通信。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。

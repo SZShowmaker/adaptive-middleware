@@ -60,7 +60,19 @@ python3 tests/integration.py out/build/native
 
 ## 浏览器与外部依赖
 
-浏览器测试依赖额外的 Playwright/Chromium，只用于维护，不是产品运行依赖。脚本在 `tests/browser_*.py`；各脚本的环境变量和端口以文件开头定义为准。它们会写草稿和生成物，应使用包含当前全部修改的独立副本，显式配置该副本的 SDK，并串行执行，避免覆盖正在编辑的工程。
+浏览器测试依赖额外的 Playwright/Chromium，只用于维护，不是产品运行依赖。脚本会写草稿和生成物。请使用包含待测改动的独立副本，确认该副本可以找到 SDK，在副本根目录激活装有 Playwright 和 Chromium 的 Python 环境后执行以下命令。
+
+```bash
+(
+  for script in tests/browser.py tests/browser_*.py; do
+    [ "$script" = tests/browser_helpers.py ] && continue
+    echo "$script"
+    python3 "$script" || exit 1
+  done
+)
+```
+
+应依次完成 10 个脚本，`browser_helpers.py` 只提供辅助函数。不同副本也要串行运行，脚本使用固定端口，例如路径和 vSomeIP 测试都使用 18772。若中途停止，先查看失败脚本的异常和端口占用情况，确认测试服务来自当前副本，再单独重跑该脚本。
 
 外部 SDK 检查与更新步骤见 [依赖维护](DEPENDENCIES.md#3-检查并更新依赖)。缺少浏览器或设备时，应记录未执行范围，不能把单元测试推断成浏览器或板端验证。
 

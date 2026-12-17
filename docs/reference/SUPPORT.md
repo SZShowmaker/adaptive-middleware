@@ -22,7 +22,7 @@
 |---|---|---|
 | 模型与生成 | Python 回归覆盖格式、单版本约束、别名冲突、QoS、绑定、SDK、生成保护、手册逐字节复制，以及占位文件清理、手改拒绝与 binary/typed 切换 | 所有任意业务配置均能编译或与外部程序互通。 |
 | 外部依赖配置 | 默认 config.local.json、显式覆盖、相对路径与缺失配置回归；外部 SDK 下的三平台生成、Linux 构建及 GUI 生成 | 任意发行版、工具链 ABI 或未配置 SDK 的环境可直接生成。 |
-| GUI | Linux Chromium 10 个脚本通过，覆盖工程保存/打开、路径、类型搜索与版本冲突、撤销重做、绑定切换、binary 选项限制与修正、从自定义 QoS 新建工程、实际生成 | 其他浏览器、操作系统和所有业务工程组合均已验证。 |
+| GUI | Linux Chromium 10 个脚本通过，覆盖数据流与消息导航、工程保存和打开、路径、类型搜索与导入冲突、撤销重做、绑定切换、binary 限制与修正、QoS 筛选、新建工程和实际生成。Windows Chrome 访问 WSL 服务，抽查已有工程的消息与端点、类型库窄屏布局及新工程校验提示 | Windows 原生生成环境、其他浏览器或全部业务工程组合均已验证。 |
 | Linux native | 外部 SDK 配置下 binary/typed/vSomeIP/QoS 分别通过 6/6、6/6、7/7、1/1 项 CTest；三模式手册示例编译 | CTest 通过本身证明跨机通信或 SHM 传输。 |
 | Fast DDS binary 网络 | Linux 与 Windows 三进程双向多消息、订阅重启；Linux 隔离网络 UDP-only | 新 binary 的 ARM 实机、跨设备长时间运行已验收。 |
 | ARM64 binary | Release 交叉编译；相同工具链与 strip 条件的体积对比 | 已上板运行或所有业务都达到相同比例的体积缩减。 |
@@ -45,4 +45,4 @@
 
 本机维护门禁已覆盖 72 项 Python 测试（含真实 HTTP 草稿保存、并发快照读取、失败注入和 Node QoS 预览对比），四示例校验与生成、binary/typed/vSomeIP/QoS 构建及 CTest（6/6、6/6、7/7、1/1），三模式随包手册固定示例编译。Fast DDS 的实际绑定测试覆盖接收转换异常后继续处理、转换在途停止、流量下销毁重建及匹配查询；SOME/IP 覆盖超时回滚、重复实例和启停。
 
-当前公开工作树未重新执行 ASan/UBSan；本机测试不能保证所有并发时序或平台无缺陷。这些新增修改尚未做 Windows、ARM/板端或跨机重验。浏览器脚本在独立副本中用 Playwright 串行运行，单独验证 GUI 操作。自动回归命令见 [验证方法](../development/TESTING.md#自动回归入口)，已修复项及未决边界见 [评审](../development/REVIEW.md)。
+当前公开工作树未重新执行 ASan/UBSan；本机测试不能保证所有并发时序或平台无缺陷。运行库修改尚未做 Windows、ARM/板端或跨机重验。浏览器脚本在独立副本中用 Playwright 串行运行，单独验证 GUI 操作。自动回归命令见 [验证方法](../development/TESTING.md#自动回归入口)，已修复项及未决边界见 [评审](../development/REVIEW.md)。
