@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>通信监控 · AMW</title>
+<link rel="stylesheet" href="/monitor.css">
+<script defer src="/monitor.js"></script>
+</head>
+<body>
+<header>
+ <strong>AMW</strong><h1>通信监控</h1><span id="project"></span><span id="mode"></span>
+ <div class="spacer"></div>
+ <button id="refresh">读取工程</button><button id="pause" disabled>暂停显示</button>
+ <button id="toggle" disabled>开始监控</button>
+</header>
+<section class="bar">
+ <span id="status" role="status">正在读取工程…</span><div class="spacer"></div>
+ <label id="node" hidden>主机 <select id="host"></select></label>
+ <label>本机 IPv4 <input id="interface" placeholder="工程默认"></label>
+ <label id="peerLabel">发现对端 <input id="peer" placeholder="工程默认"></label>
+</section>
+<main>
+ <section class="card routes">
+  <div class="row"><h2>消息通道</h2><span id="stats"></span><div class="spacer"></div>
+   <button id="all">全选</button><button id="none">清空</button></div>
+  <input id="filter" type="search" placeholder="搜索实例、消息、类型、Topic" aria-label="筛选消息">
+  <div class="scroll" id="routes"></div>
+ </section>
+ <section class="card inspector">
+  <div class="row"><h2 id="title">选择消息</h2><div class="spacer"></div><span id="age"></span></div>
+  <div id="path"></div><div id="contract"></div>
+  <div id="numbers"></div><div id="problem"></div>
+  <div class="row"><h2>最新样本</h2><span id="count"></span><div class="spacer"></div>
+    <input type="search" id="find" placeholder="筛选字段" aria-label="筛选字段"></div>
+  <div class="scroll" id="fields"></div>
+  <details id="raw" hidden><summary>二进制原文 <span id="length"></span></summary><pre id="hex"></pre></details>
+ </section>
+ <section class="card trends">
+  <div class="row"><h2>数值趋势</h2><span>最近 120 个显示采样点</span></div>
+  <div id="plots" class="scroll"></div>
+ </section>
+</main>
+</body>
+</html>

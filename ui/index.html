@@ -32,6 +32,7 @@
   <div class="resources">
    <button id="typesTab">消息类型 <small id="typeTotal"></small></button>
    <button id="instancesTab">部署实例 <small id="instanceCount"></small></button>
+   <button id="openMonitor">通信监控 ↗</button>
    <hr><label for="binding">通信组件</label>
    <select id="binding"><option value="fastdds">Fast DDS</option><option value="vsomeip">vSomeIP</option></select>
    <button id="deployment">网络与 QoS</button>
@@ -87,6 +88,8 @@
 <script>
 const token='__TOKEN__';let model,history=[],future=[],revision=0,generationRevision=0,savedSnapshot=null,hasSaved=false;const $=id=>document.getElementById(id);const clone=x=>JSON.parse(JSON.stringify(x));
 function el(tag,text,cls){let x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x}
+window.monitorSnapshot=()=>clone(model);
+$('openMonitor').onclick=()=>window.open('/monitor','_blank');
 function change(fn){let old=clone(model);try{fn();if(typeof pruneSomeip==='function')pruneSomeip();history.push(old);if(history.length>50)history.shift();future=[];revision++;render()}catch(e){model=old;render();throw e}}
 function report(text,error=false,explain=false){
  const details=$('resultDetails'),list=$('resultMessages');

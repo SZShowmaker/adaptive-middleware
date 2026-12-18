@@ -11,10 +11,17 @@ from .generate import generate
 from .cli import ROOT, save_bundle
 from . import fastdds, qos, someip
 from .paths import project_paths
+from .live import Session
 
 def create_server(project, config, port):
     initial=read_bundle(project);token=secrets.token_hex(24)
     state={'model':initial,'job':{'status':'idle'},'lock':threading.Lock(),'save_lock':threading.Lock(),'cancel':threading.Event()}
+    monitor = Session(config)
+    class EditorServer(ThreadingHTTPServer):
+        def server_close(self):
+            monitor.close()
+            super().server_close()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def response(self,value,status=200):
@@ -22,16 +29,16 @@ def create_server(project, config, port):
         def do_GET(self):
             if self.headers.get('Host','') not in (f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'):self.response({'error':'invalid host'},403);return
             path=urlsplit(self.path).path
-            if path=='/':
-                data=(ROOT/'ui/index.html').read_text(encoding='utf-8').replace('__TOKEN__',token).encode();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
-            elif path == '/workbench.css':
-                data=(ROOT/'ui/workbench.css').read_bytes()
+            if path in ('/', '/monitor'):
+                data=(ROOT/'ui'/('index.html' if path=='/' else 'monitor.html')).read_text(encoding='utf-8').replace('__TOKEN__',token).encode();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+            elif path in ('/workbench.css','/monitor.css'):
+                data=(ROOT/'ui'/path[1:]).read_bytes()
                 self.send_response(200)
                 self.send_header('Content-Type','text/css; charset=utf-8')
                 self.send_header('Content-Length',str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
-            elif path in ('/types.js','/qos.js','/someip.js','/type-picker.js','/workspace.js','/flow.js','/paths.js'):
+            elif path in ('/monitor.js','/types.js','/qos.js','/someip.js','/type-picker.js','/workspace.js','/flow.js','/paths.js'):
                 data=(ROOT/'ui'/path[1:]).read_bytes();self.send_response(200);self.send_header('Content-Type','text/javascript; charset=utf-8');self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
             elif path=='/api/someip-catalog':self.response({'schema':someip.SCHEMA,'defaults':someip.DEFAULTS})
             elif path=='/api/qos-catalog':self.response(qos.catalogue())
@@ -46,6 +53,9 @@ def create_server(project, config, port):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=16*1024*1024:raise ValueError('request size invalid')
                 data=loads(self.rfile.read(length).decode());path=urlsplit(self.path).path
+                if path.startswith('/api/monitor/'):
+                    self.response(monitor.request(path.split('/')[-1],data))
+                    return
                 if path=='/api/parse':self.response(loads(data['text']));return
                 if path=='/api/paths':self.response(project_paths(ROOT,data['project_id'],data.get('delivery_root','')));return
                 if path=='/api/types':
@@ -79,7 +89,7 @@ def create_server(project, config, port):
                     threading.Thread(target=run,daemon=True).start();self.response({'status':'running'});return
                 self.response({'error':'not found'},404)
             except Exception as e:self.response({'error':str(e)},422)
-    server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    server=EditorServer(('127.0.0.1',port),Handler)
     server.editor_token=token
     return server
 
