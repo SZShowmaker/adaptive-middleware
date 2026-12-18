@@ -285,7 +285,7 @@ $('newProject').onclick=()=>{
   model={
    types:{format_version:1,types:[]},
    project:{format_version:1,project_id:id,service_interfaces:[],apps:[],connections:[]},
-   deployment:{format_version:1,binding:'fastdds',transport:clone(model.deployment.transport),policies:{state:{}},instances:[]}
+   deployment:{format_version:1,binding:'fastdds',fastdds:{codec:'amw1'},transport:clone(model.deployment.transport),policies:{state:{}},instances:[]}
   };
  });
 };

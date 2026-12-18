@@ -249,12 +249,19 @@ async function openQos(initialInstance=null,initialView='policies',initialEndpoi
    },'fastdds.payload_mode'));
    payload.append(selector,el('p','切换字节和业务类型接口后，请重新生成、适配并编译所有应用。','muted'));
    if(usesBinary(draft)){
+    const codec=el('label','二进制编码');
+    const encoding=select([['amw1','AMW Binary V1'],['pcb1','PCB1 兼容'],['raw','Raw · 原始字节']]);
+    encoding.setAttribute('aria-label','fastdds.codec');
+    encoding.value=draft.fastdds?.codec??'raw';
+    encoding.onchange=()=>{draft.fastdds={...draft.fastdds,codec:encoding.value};draw()};
+    codec.append(encoding);
+    payload.append(codec,el('p',encoding.value==='raw'?'应用自行编解码，监控显示原始字节。':'生成结构体和字节两套接口。结构体方式包含 8 字节协议头，通信双方需要使用相同的编码与类型签名。','muted'));
     const limit=el('label','单条消息上限（字节）');
     limit.append(qosControl(fields.max_payload_bytes,draft.fastdds?.max_payload_bytes??defaults.max_payload_bytes,v=>{
      draft.fastdds={...draft.fastdds,max_payload_bytes:v};mode.textContent=modeLabel(draft);
     },'fastdds.max_payload_bytes'));
     limit.querySelector('input').required=true;
-    payload.append(limit,el('p','应用自行编解码。仅支持 XCDR1，可启用普通 SHM。Data-sharing 和强制类型验证关闭，可靠端点要求队列选择 reject。','muted'));
+    payload.append(limit,el('p','仅支持 XCDR1，可启用普通 SHM。Data-sharing 和强制类型验证关闭，可靠端点要求队列选择 reject。','muted'));
    }else payload.append(el('p','按类型库生成业务 DTO 和编码。单条消息字节上限仅在 binary 下生效。','muted'));
    area.append(payload);
   }

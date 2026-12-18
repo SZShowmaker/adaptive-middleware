@@ -1,6 +1,6 @@
 # 如何编写消息类型文件（JSON v1）
 
-Fast DDS：省略 deployment.fastdds 时默认 binary；可显式配置 `{"payload_mode":"binary","max_payload_bytes":1048576}`。binary 中类型库只保存业务说明和引用，不生成 DTO 或逐字段编码；应用负责布局和解析。DTO 工程需显式 `payload_mode=typed`，demo 已显式保留 typed。模式切换需要全体应用适配重编译。详见 [二进制接入](../app-guide/BINARY.md)。
+Fast DDS：省略 deployment.fastdds 时默认 binary；可显式配置 `{"payload_mode":"binary","max_payload_bytes":1048576}`。Raw 中类型库只保存业务说明和引用，不生成 DTO 或逐字段编码；应用负责布局和解析。DDS 类型化工程需显式 `payload_mode=typed`，demo 已显式保留 typed。模式切换需要全体应用适配重编译。详见 [二进制接入](../app-guide/BINARY.md)。
 
 通信组件由 `deployment.binding` 在整个工程统一选择 `fastdds` 或 `vsomeip`。Fast DDS 使用现有 `transport`/QoS；SOME/IP 使用独立 `deployment.someip`，`transport` 保留为切换兼容数据但在 SOME/IP 下不生效，策略只接受 CM 队列字段。完整可验证示例见 `examples/someip/project.cm.json`，配置字段、默认值和外部编码约定见 [SOME/IP 指南](../project-guide/SOMEIP.md)。
 
@@ -390,3 +390,11 @@ Fast DDS binary 的可靠端点必须设置 `overflow=reject`。部署的 `polic
 工程 ID 同时用于默认交付路径，除标识符规则外还拒绝 CON、PRN、AUX、NUL、COM1～COM9、LPT1～LPT9（不区分大小写）。typed、QoS、SOME/IP 和 binary 示例分别使用 demo、qos_demo、someip_demo、binary_demo，默认路径相互独立。
 
 JSON 输入拒绝 NaN、Infinity 和溢出为非有限浮点数的指数形式（例如 1e400），所有生成/保存 JSON 使用严格有限数输出。GUI 草稿的工程入口引用不可变快照文件，文件关系仍遵循本节定义；不要假设类型或部署文件固定在入口旁，具体保存规则见 [GUI](../project-guide/GUI.md#草稿保存的一致性)。
+
+## Fast DDS 字节编码
+
+完整可运行的 AMW Binary V1 工程见仓库的 `examples/amw1/project.cm.json`。
+在仓库根目录执行 `./amw validate --project examples/amw1/project.cm.json`，预期 valid 为 true。
+`deployment.fastdds.codec` 只在 Fast DDS binary 下生效，取值为 `raw`、`amw1` 或 `pcb1`。
+省略时保留 Raw 行为，图形界面新建工程会显式写入 amw1。结构体模式最小消息长度
+加 8 字节头超过载荷上限时校验失败。协议与 API 见 [二进制接入](../app-guide/BINARY.md)。

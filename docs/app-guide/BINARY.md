@@ -1,7 +1,7 @@
 # Fast DDS 二进制通信接入
 
 本章适用于 `deployment.binding=fastdds` 且 `fastdds.payload_mode=binary` 的工程。
-省略 fastdds 配置时默认 binary；既有类型化工程需要显式设置 typed 才保留 DTO API。
+省略 fastdds 配置时默认 binary；既有类型化工程需要显式设置 typed 才保留原 DTO API。
 切换模式后，所有通信方都必须重新生成、适配和编译；类型化端点不能与二进制端点互通。
 vSomeIP 使用独立的类型化接口和载荷契约。
 
@@ -84,9 +84,9 @@ SampleInfo 中的接收/来源时刻是通信元数据，来自标准库/DDS，�
 未填上限默认 1 MiB，可配置 1 字节至 16 MiB，限制包括应用自定义信封头，不含 DDS 的 8 字节封装。
 CM 队列预算独立设置，应覆盖单条完整消息及容器开销。
 每条输出保持独立 Topic、QoS、发送队列；每条输入有独立队列与回调线程，支持双向多消息通信。
-业务类型库保留为工程说明/引用信息，binary 下不生成其 C++ DTO、递归校验或序列化。
+业务类型库保留为工程说明/引用信息，Raw 下不生成其 C++ DTO、递归校验或序列化。
 `apps.hpp` 直接包含公共 `amw/cm/bytes.hpp` 并提供端点；每个 App 的实现和私有 QoS 放在
-`generated/endpoints/`，静态链接时未使用的 App 不被带入。binary 不生成根层的
+`generated/endpoints/`，静态链接时未使用的 App 不被带入。Raw 不生成根层的
 `apps.cpp`、`types.hpp`、`qos.hpp`；CMake 直接编译各 App 端点。
 
 ```text
@@ -98,7 +98,7 @@ generated/
 ```
 
 应用包含 `apps.hpp`、链接 `amw::app`。若应用自行枚举源文件，应使用实际端点文件；
-若直接包含生成的 `types.hpp`，binary 应改为包含 `apps.hpp` 或公共 `amw/cm/bytes.hpp`。
+若直接包含生成的 `types.hpp`，Raw 应改为包含 `apps.hpp` 或公共 `amw/cm/bytes.hpp`。
 重新生成会整体替换未手改的受控包，清除已不需要的文件；已有文件被手改时仍拒绝覆盖。
 
 固定 DDS 类型是 `amw::wire::BytesV1`，XCDR1 的无 key 字节序列。
@@ -129,3 +129,36 @@ DDS Reliable 不保证业务处理完成、恰好一次、无限重试、持久�
 启动失败检查 Result/detail、网卡与端点配置；匹配但无有效数据时检查双方模式、队列计数及应用长度/版本协议。完整排查顺序见 [应用排错](TROUBLESHOOTING.md)。
 
 比较体积时同时统计 App 与必需动态库，使用相同优化等级和 strip 条件；源码包大小不等于运行环境占用。
+
+## AMW Binary V1 与 PCB1
+
+查看交付清单的 `codec`。缺省或 `raw` 使用原始字节。`amw1` 和 `pcb1` 都保留
+`apps.hpp` 的字节接口，并提供 `objects.hpp` 的结构体接口。选定一种接口构造本次实例，
+在启动前注册所有输入。结构体发布器接受 DTO，回调收到只读共享 DTO。
+超限或非法值使发布返回 `invalid_sample`。收包的编码或类型不一致、截断、尾随数据、
+非法布尔值、枚举、非有限浮点数和越界长度会导致解码抛出 `amw_binary::ProtocolError`。
+结构体回调不会收到这些样本，运行时记录 `callback_failed`。需要保留错误样本时使用字节回调。
+
+以下是使用 amw1_demo 工程的调用片段，已包含头文件。使用生成的
+`amw_generated::platform` 可按原始字节方式收发同样的编码结果。
+
+```cpp
+#include "objects.hpp"
+void send_frame(amw_objects::platform& app) {
+    amw_generated::example_Payload frame{};
+    frame.frame = 42;
+    auto result = app.control_state.try_publish(frame);
+    if (!result) throw std::runtime_error(result.detail);
+}
+```
+
+`amw_binary::encode(value)` 和 `amw_binary::decode<T>(bytes)` 可单独用于字节接口。
+头部为四字节 ASCII AMW1 或 PCB1，随后是四字节类型签名。包含头部在内的总长度受
+`max_payload_bytes` 限制。签名取根类型和所有引用类型按 ID 排序的 JSON 数组，
+使用 Python json.dumps 的键排序、ASCII 转义和紧凑分隔符，取 SHA-256 前四个字节。
+AMW1 忽略 description、unit，PCB1 保留。签名只检查类型匹配，不校验数据完整性。
+
+整数和 IEEE 浮点使用小端，布尔值为单字节 0 或 1，枚举为从零开始的 int32 序号。
+结构体按字段列表顺序递归编码，无内存填充。数组按顺序连续编码，字符串和变长列表
+使用 uint32 字节数和元素数前缀。生成的 `metadata/binary-layout.json` 给出各类型的
+签名和不含头的固定长度，0 表示变长。变长字段仍需在发送时检查实际总长。

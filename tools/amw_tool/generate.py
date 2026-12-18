@@ -60,7 +60,7 @@ def emit_guide(root):
 将整个 AmwKit 文件夹交给每位 App 开发者。App 接口、CM 和三个平台所选通信组件的 SDK 均在包内。Fast DDS 包只提供通信；vSomeIP 保留日志/时间工具。
 接入步骤见 [通用开发手册](guide/README.md) 和 [集成指南](guide/INTEGRATION.md)。
 业务包含 apps.hpp，通过 amw::app 接入。Fast DDS 二进制接口见 guide/BINARY.md；vSomeIP 另提供 amw::log / amw::time。
-接口见 generated/apps.hpp；仅 typed/vSomeIP 提供 generated/types.hpp。实例/路由见 metadata/。
+接口见 generated/apps.hpp；typed、vSomeIP 和启用编解码的 Binary 提供 generated/types.hpp，后者还提供 generated/objects.hpp。实例/路由见 metadata/。
 工具链由应用构建时选择，ARM 工具链路径可配置。无需另行安装中间件或通信组件 SDK。
 重新编辑工程：在配置工作台点击“打开工程”，选择本目录的 `<工程ID>.amw.json`。
 该文件包含本次生成使用的类型、App、连接、部署、网络及 QoS 配置，与 metadata/model.resolved.json 内容一致。
@@ -275,6 +275,7 @@ def _generate_locked(model,output,config,cancel):
         manifest={'tool_version':AMW,'layout_version':2,'platforms':platforms,'template_sha256':template_hash,'format_version':1,'model_sha256':digest(model['bundle']),'generator_version':GENERATOR,'generator_sha256':None if is_someip or is_binary else hashlib.sha256(jar.read_bytes()).hexdigest(),'fastdds':FASTDDS,'fastcdr':FASTCDR,'files':files}
         if is_binary:
             manifest.pop('generator_version');manifest.pop('generator_sha256')
+            manifest['codec']=model['bundle']['deployment'].get('fastdds',{}).get('codec','raw')
             manifest['payload_mode']='binary';manifest['binary_wire_version']=1
         manifest['binding']=model['bundle']['deployment']['binding']
         if is_someip:

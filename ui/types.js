@@ -60,7 +60,7 @@ function editType(original=null) {
  function show(){members.hidden=add.hidden=kind.value!=='struct';enumerators.hidden=kind.value!=='enum';}
  kind.onchange=show;for(const f of original?.fields??[{id:1,name:'',type:'uint32'}])addField(f);show();
  body.append(el('p',usesBinary(model.deployment)
-  ?'Binary 模式下类型仅描述业务契约，不生成业务 DTO。应用通过 Bytes 收发，自行编码和解析。'
+  ?((model.deployment.fastdds?.codec??'raw')==='raw'?'Raw 模式下不生成业务 DTO。应用通过 Bytes 收发，自行编码和解析。':'Binary 生成结构体与原始字节接口，按定义顺序编码字段。')
   :'Typed 模式生成业务 DTO，公开类型名不带版本后缀。','mode-note'));
  body.append(el('p','同一项目中，每个类型 ID 只允许一个版本。修改结构或版本需同步更新引用和收发双方。','muted'));
  modal(original?'编辑消息类型':'新建消息类型',body,async()=>{

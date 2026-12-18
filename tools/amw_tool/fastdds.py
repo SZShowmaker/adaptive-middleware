@@ -1,5 +1,6 @@
 """Fast DDS payload contract. Business definitions are metadata in binary mode."""
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'properties': {
+    'codec': {'enum': ['raw', 'amw1', 'pcb1']},
     'payload_mode': {'enum': ['binary', 'typed']},
     'max_payload_bytes': {'type': 'integer', 'minimum': 1, 'maximum': 16777216},
 }}

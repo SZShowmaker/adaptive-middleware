@@ -159,7 +159,9 @@ def validate(bundle):
     apps=unique(project['apps'],'id','apps')
     generated_globals={n({'ref':k[0],'version':k[1]}).lower() for k in types for n in (typename,public_typename)}|GENERATED_GLOBALS
     from .fastdds import binary
-    if binary(dep):generated_globals.add('max_payload_bytes')
+    if binary(dep):
+        from . import codec, fastdds
+        codec.check(types, order, services, fastdds.settings(dep))
     for aid,a in apps.items():
         name(aid,'app');object_(a,['id','provides','requires'],path=aid)
         if aid.lower() in generated_globals:fail(aid,'generated C++ name collision')

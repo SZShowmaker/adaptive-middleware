@@ -1,0 +1,60 @@
+{
+  "format_version": 1,
+  "types": [
+    {
+      "id": "example.Mode",
+      "version": "1.0.0",
+      "kind": "enum",
+      "enumerators": [
+        "Idle",
+        "Active"
+      ]
+    },
+    {
+      "id": "example.Payload",
+      "version": "1.0.0",
+      "kind": "struct",
+      "fields": [
+        {
+          "id": 1,
+          "name": "frame",
+          "type": "uint64"
+        },
+        {
+          "id": 2,
+          "name": "mode",
+          "type": {
+            "ref": "example.Mode",
+            "version": "1.0.0"
+          }
+        },
+        {
+          "id": 3,
+          "name": "speed",
+          "type": "float32"
+        },
+        {
+          "id": 4,
+          "name": "flags",
+          "type": {
+            "kind": "sequence",
+            "max_length": 8,
+            "element": "bool"
+          }
+        },
+        {
+          "id": 5,
+          "name": "names",
+          "type": {
+            "kind": "array",
+            "length": 2,
+            "element": {
+              "kind": "string",
+              "max_length": 16
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

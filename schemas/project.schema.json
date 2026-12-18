@@ -3376,6 +3376,13 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "codec": {
+              "enum": [
+                "raw",
+                "amw1",
+                "pcb1"
+              ]
+            },
             "payload_mode": {
               "enum": [
                 "binary",

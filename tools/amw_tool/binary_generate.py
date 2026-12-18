@@ -7,7 +7,10 @@ from .model import routes, ModelError
 def emit(model, root):
     from .generate import write, emit_qos, emit_qos_metadata, emit_guide
     dep = model['bundle']['deployment']; transport = dep['transport']
+    from . import codec
+    codec.emit(model, root, settings(dep))
     limit = settings(dep)['max_payload_bytes']
+    profile = settings(dep).get('codec','raw')
     header = ['#pragma once', '#include <amw/cm/bytes.hpp>', '#include <stdexcept>',
               'namespace amw_generated {', f'inline constexpr uint32_t domain_id = {transport["domain"]};',
               f'inline constexpr size_t max_payload_bytes = {limit};']
@@ -68,6 +71,7 @@ def emit(model, root):
     write(root/'metadata/binary-contract.json',dumps({
         'wire_type':'amw::wire::BytesV1', 'representation':'xcdr1',
         'idl':'module amw { module wire { @final struct BytesV1 { sequence<octet> data; }; }; };',
-        'max_payload_bytes':limit, 'business_layout':'application-owned',
+        'max_payload_bytes':limit, 'codec':profile,
+        'business_layout':'application-owned' if profile=='raw' else 'binary-layout.json',
         'data_sharing':False, 'type_objects':False,
     },indent=2)+'\n')

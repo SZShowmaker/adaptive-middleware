@@ -58,6 +58,10 @@ try:
         assert page.evaluate('JSON.stringify(model)')==original
         global_settings()
         assert page.get_by_label('fastdds.payload_mode',exact=True).input_value()=='binary'
+        assert field('fastdds.codec').input_value()=='raw'
+        field('fastdds.codec').select_option('pcb1');apply()
+        assert page.evaluate('model.deployment.fastdds.codec')=='pcb1'
+        page.click('#undo');global_settings()
         assert page.get_by_label('fastdds.max_payload_bytes',exact=True).input_value()=='1048576'
         apply();assert page.evaluate('JSON.stringify(model)')==original
         global_settings();page.get_by_label('fastdds.max_payload_bytes',exact=True).fill('65556');apply()
