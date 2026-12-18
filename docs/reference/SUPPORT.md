@@ -49,4 +49,4 @@
 
 ## 编解码和通信监控
 
-Linux x64 已验证 AMW1、PCB1 字节样本及非法数据拒绝。独立监控已编译 Raw、AMW1、Typed 和 vSomeIP，隔离回环实测 AMW1、Typed 和同机 SOME/IP，浏览器实测 AMW1 选路、字段、趋势与停止。上述检查未覆盖跨机或板端监控。
+Linux x64 已验证 AMW1、PCB1 字节样本及非法数据拒绝。独立监控在隔离回环环境实测 Raw、AMW1、PCB1、Typed 和同机 SOME/IP。浏览器实测 AMW1、PCB1 选路、字段、趋势与停止。Windows x64 已编译独立监控并验证 PCB1 同机回环。上述检查未覆盖跨机或板端监控。

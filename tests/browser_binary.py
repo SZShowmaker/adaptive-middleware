@@ -27,7 +27,7 @@ try:
         def field(key):
             return page.get_by_label(key,exact=True)
         mode=page.locator('#payloadMode')
-        assert mode.inner_text()=='Fast DDS · Binary · 1 MiB'
+        assert mode.inner_text()=='Fast DDS · Binary · Raw · 1 MiB'
         page.locator('#typesTab').click();page.locator('#newType').click()
         assert '不生成业务 DTO' in page.locator('#dialogBody').inner_text()
         page.locator('#cancel').click()
@@ -61,12 +61,13 @@ try:
         assert field('fastdds.codec').input_value()=='raw'
         field('fastdds.codec').select_option('pcb1');apply()
         assert page.evaluate('model.deployment.fastdds.codec')=='pcb1'
+        assert mode.inner_text()=='Fast DDS · Binary · PCB1 · 1 MiB'
         page.click('#undo');global_settings()
         assert page.get_by_label('fastdds.max_payload_bytes',exact=True).input_value()=='1048576'
         apply();assert page.evaluate('JSON.stringify(model)')==original
         global_settings();page.get_by_label('fastdds.max_payload_bytes',exact=True).fill('65556');apply()
         assert page.evaluate('model.deployment.fastdds.max_payload_bytes')==65556
-        assert mode.inner_text()=='Fast DDS · Binary · 65556 B'
+        assert mode.inner_text()=='Fast DDS · Binary · Raw · 65556 B'
         page.locator('#undo').click();assert page.evaluate('JSON.stringify(model)')==original
         page.locator('#redo').click()
         mode.click();field('fastdds.payload_mode').select_option('typed')

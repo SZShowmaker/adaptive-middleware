@@ -112,7 +112,7 @@ try:
         page.wait_for_function("model.project.project_id==='qos_demo'")
         page.once('dialog',lambda d:d.accept('fresh_binary'))
         page.click('#advancedTools > summary');page.click('#newProject')
-        assert page.locator('#payloadMode').inner_text()=='Fast DDS · Binary · 1 MiB'
+        assert page.locator('#payloadMode').inner_text()=='Fast DDS · Binary · AMW1 · 1 MiB'
         assert page.evaluate('model.deployment.transport')==source['deployment']['transport']
         page.click('#undo')
         assert page.evaluate('model')==source

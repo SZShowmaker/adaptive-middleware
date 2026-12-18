@@ -94,7 +94,7 @@ function details() {
     const s = current.someip;
     const wire = s ? ['service_id','instance_id','event_id','eventgroup_id'].map(k=>k.replace('_id','')+' 0x'+s[k].toString(16)).join(' · ')+' · '+s.transport : current.topic;
     $('contract').textContent = current.type+' · '+current.policy+' · '+wire;
-    $('age').textContent = r.received ? '样本距今 '+r.age_ms+' ms' : '';
+    $('age').textContent = r.received ? '距上次接收 '+r.age_ms+' ms' : '';
     const metrics = {匹配:r.matched,收到:r.received,Hz:r.hz?.toFixed(1),解码失败:r.invalid,接收错误:r.errors,队列丢弃:r.discarded};
     if (r.bytes_per_second !== undefined) metrics['KiB/s'] = (r.bytes_per_second/1024).toFixed(1);
     $('numbers').replaceChildren(...Object.entries(metrics).map(([k,v])=>{
@@ -124,6 +124,8 @@ function details() {
         if (key.textContent !== k) key.textContent = k;
         if (val.textContent !== String(v)) val.textContent = String(v);
         btn.hidden = typeof v !== 'number' && !(typeof v==='string' && /^-?\d+$/.test(v) && Number.isSafeInteger(Number(v)));
+        if (btn.dataset.id===id && btn.getAttribute('aria-pressed')===String(watches.has(id))) continue;
+        btn.dataset.id=id;
         btn.textContent = watches.has(id) ? '已选' : '趋势';
         btn.setAttribute('aria-pressed',watches.has(id));
         btn.onclick = () => {
@@ -168,7 +170,7 @@ function trends(sample) {
         let gap=true;
         w.points.forEach((v,i)=>{
             if (!Number.isFinite(v)) {gap=true;return;}
-            const x=478-4*(w.points.length-1-i), y=hi===lo?92:172-160*(v-lo)/(hi-lo);
+            const x=2+476*i/Math.max(1,w.points.length-1), y=hi===lo?92:172-160*(v-lo)/(hi-lo);
             if (gap) {ctx.moveTo(x,y);ctx.fillRect(x-2,y-2,4,4);} else ctx.lineTo(x,y);
             gap=false;
         });

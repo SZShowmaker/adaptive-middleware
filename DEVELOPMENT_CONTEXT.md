@@ -52,4 +52,4 @@
 
 ## 通信监控
 
-CLI 和 GUI 都接受完整工程包。工作台的独立监控窗口和交付目标 amw_monitor 共用只读核心。入口和限制见 [监控指南](docs/project-guide/MONITOR.md)。Linux 已覆盖编解码、AMW1 浏览器、Typed 和同机 SOME/IP 订阅。跨机与板端监控待验证。
+CLI 和 GUI 都接受完整工程包。工作台的独立监控窗口和交付目标 amw_monitor 共用只读核心。入口和限制见 [监控指南](docs/project-guide/MONITOR.md)。Linux 已覆盖编解码、AMW1 和 PCB1 浏览器、Raw、Typed 和同机 SOME/IP 订阅。Windows 已验证 PCB1 独立监控同机收发。跨机与板端监控待验证。

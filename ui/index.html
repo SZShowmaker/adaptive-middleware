@@ -126,7 +126,8 @@ function modeLabel(deployment){
  if(!usesBinary(deployment))return 'Fast DDS · Typed';
  const bytes=deployment.fastdds?.max_payload_bytes??fastddsDefaults.max_payload_bytes;
  const size=bytes%1048576===0?bytes/1048576+' MiB':bytes%1024===0?bytes/1024+' KiB':bytes+' B';
- return 'Fast DDS · Binary · '+size;
+ const codec=({amw1:'AMW1',pcb1:'PCB1',raw:'Raw'})[deployment.fastdds?.codec??'raw'];
+ return 'Fast DDS · Binary · '+codec+' · '+size;
 }
 $('payloadMode').onclick=()=>model.deployment.binding==='fastdds'?openQos(null,'global'):openSomeip();
 let displayedRevision = -1;
