@@ -1,6 +1,6 @@
 # 只接入一个 AmwKit 文件夹
 
-Fast DDS 当前只交付通信，默认 binary；DTO 示例需要显式 typed。AMW 日志/时间 targets、XML 和部署配置仅适用于 vSomeIP 或独立日志构建。二进制工程的完整构建、运行和迁移步骤见 [BINARY](BINARY.md)。
+Fast DDS 当前只交付通信，默认 binary；demo 的 DTO 示例需要显式 typed，Binary 结构体接口见 [BINARY](BINARY.md)。AMW 日志/时间 targets、XML 和部署配置仅适用于 vSomeIP 或独立日志构建。二进制工程的完整构建、运行和迁移步骤见 [BINARY](BINARY.md)。
 
 ARM 工具链本体不包含在 AmwKit，应用构建时显式指定 `AMW_TOOLCHAIN_ROOT`；可同时指定编译器前缀和 sysroot，详见第四节。
 

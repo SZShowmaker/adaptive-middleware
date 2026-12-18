@@ -2,7 +2,7 @@
 
 Fast DDS 接收转换失败会记录 receive_failed，并继续处理后续样本；它不统计 DDS 在调用绑定前自行丢弃的全部无效网络报文。
 
-Fast DDS binary 使用固定字节类型，CM 不解释业务结构；指针发送同步复制，接收持有 shared_ptr<const Bytes>。Fast DDS 的 CM 不链接 AMW log/time，不产生 AMW 日志线程，错误依靠 Result/metrics；标准库时钟仍用于通信元数据。vSomeIP 保持原功能。Reliable 不是业务 ACK，二进制可靠端点要求 overflow=reject；重试/去重/重启握手归应用。[完整职责与调用方式](BINARY.md)。
+Fast DDS binary 使用固定字节类型，CM 不解释业务结构；指针发送同步复制，字节回调持有 shared_ptr<const Bytes>。AMW1 和 PCB1 的结构体接口在入队前编码，在回调线程解码。失败不会进入业务回调，计入 callback_failed。Fast DDS 的 CM 不链接 AMW log/time，不产生 AMW 日志线程，错误依靠 Result/metrics；标准库时钟仍用于通信元数据。vSomeIP 保持原功能。Reliable 不是业务 ACK，二进制可靠端点要求 overflow=reject；重试/去重/重启握手归应用。[完整职责与调用方式](BINARY.md)。
 
 本页公共 CM 生命周期适用于两种绑定。文中的 Participant、DDS 历史缓存和 DDS QoS 仅适用于 Fast DDS。SOME/IP 的服务发现、路由宿主启动顺序、匹配数、来源时间戳与传输限制见 [SOME/IP 应用接入](SOMEIP.md)。发送成功均不表示远端业务处理完成。
 

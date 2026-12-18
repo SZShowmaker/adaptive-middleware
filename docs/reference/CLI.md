@@ -61,3 +61,5 @@ GUI 默认草稿为 `out/editor/<工程ID>/`，生成目录为 `out/delivery/<�
 生成器在临时目录工作，成功后才替换正式输出。旧输出若包含额外文件、符号链接或被手改的生成文件，生成会拒绝覆盖。突然断电或强制结束进程可能留下锁或备份目录，恢复方式见 [常见问题](../project-guide/TROUBLESHOOTING.md)。
 
 生成过程可追踪信息保存在 generation-manifest.json，包括模型、模板、JAR 摘要、三平台编译器要求以及全部生成/随包文件摘要。它用于核对生成批次，不是程序运行时读取的网络配置文件。
+
+工程参数 `--project` 可指向包含类型、工程和部署的完整 `.amw.json` 或带文件引用的 `project.cm.json`。运行期订阅命令见[通信监控](../project-guide/MONITOR.md)。

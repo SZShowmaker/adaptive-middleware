@@ -11,6 +11,8 @@
 3. 按项目组件配置通信：[Fast DDS 与 QoS](project-guide/FAST_DDS.md)或 [SOME/IP](project-guide/SOMEIP.md)。
 4. [生成与交付](project-guide/DELIVERY.md)：区分源配置、草稿、快照和交付包，交给应用团队。
 
+[通信监控](project-guide/MONITOR.md)说明如何订阅工程消息、查看字段和独立运行。
+
 按需查询：[类型与工程 JSON](reference/JSON.md)、[CLI 参数](reference/CLI.md)、[配置与生成排错](project-guide/TROUBLESHOOTING.md)。
 
 ## 路线二：应用开发工程师

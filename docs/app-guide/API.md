@@ -1,6 +1,6 @@
 # CM 接口介绍与调用规则
 
-Fast DDS binary 接口使用 BinaryPublisher / Bytes，类型库不是内存布局定义；请先读 [二进制接口](BINARY.md)。本章的 DTO/字段示例只适用于显式 typed 模式和 vSomeIP，公共 Runtime 生命周期/队列/统计仍通用。
+Fast DDS binary 的字节接口使用 BinaryPublisher / Bytes，AMW1 和 PCB1 还提供 objects.hpp，类型库不是内存布局定义；请先读 [二进制接口](BINARY.md)。本章的 DTO/字段示例只适用于显式 typed 模式和 vSomeIP，公共 Runtime 生命周期/队列/统计仍通用。
 
 本页公共接口由 Fast DDS 和 vSomeIP 两种后端共用。DDS 特有字段与实体说明不映射为 SOME/IP QoS；后者的 `SampleInfo`、matches、网络参数及路由宿主要求见 [SOMEIP.md](SOMEIP.md)。
 
@@ -31,7 +31,7 @@ typed/vSomeIP 的 `types.hpp` 集中管理无版本号别名，例如：
 using demo_Frame = demo_Frame_v1_0_0; // 由生成器维护，应用不手改
 ```
 
-结构体、枚举及嵌套字段使用同一规则；发布参数、订阅回调和本手册示例使用 `demo_Frame`。原版本化定义仍保留，旧名称可继续编译。一个工程内每个类型 ID 只允许一个版本，冲突时生成前报错。更新 JSON 中的版本及引用、重新生成后，别名自动指向新版本；字段变更仍可能要求修改业务代码和同步升级收发端，不保证跨版本 ABI/通信兼容。binary 不生成业务类型别名，继续提供 `Bytes` 接口。
+结构体、枚举及嵌套字段使用同一规则；发布参数、订阅回调和本手册示例使用 `demo_Frame`。原版本化定义仍保留，旧名称可继续编译。一个工程内每个类型 ID 只允许一个版本，冲突时生成前报错。更新 JSON 中的版本及引用、重新生成后，别名自动指向新版本；字段变更仍可能要求修改业务代码和同步升级收发端，不保证跨版本 ABI/通信兼容。Raw 不生成业务类型别名，继续提供 `Bytes` 接口。
 
 App ID 和部署实例 ID 不同。一个 App 类可对应多个实例，实例决定实际路由来源；构造时不能传入别的 App 的实例。App 构造完成只建立本地端点配置，还需要调用 start。
 

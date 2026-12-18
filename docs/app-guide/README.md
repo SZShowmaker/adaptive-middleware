@@ -12,7 +12,7 @@
 
 | 模式 | 应用对象 | 固定示例 |
 |---|---|---|
-| Fast DDS binary（默认） | `amw::cm::Bytes`，应用负责解析 | binary_demo 契约，`examples/binary.cpp` |
+| Fast DDS binary（默认） | `amw::cm::Bytes`，AMW1 和 PCB1 另有结构体接口 | binary_demo 契约，`examples/binary.cpp` |
 | Fast DDS typed | 生成 DTO，无版本公开别名 | demo 契约，`examples/publisher.cpp`、`subscriber.cpp` |
 | vSomeIP | 生成 DTO，无版本公开别名 | demo 契约，同上；另有 `examples/logging.cpp` |
 
@@ -58,3 +58,15 @@ Fast DDS 包不提供 AMW 日志/时间。vSomeIP 需要这些功能时阅读 [�
 消息字段或 App 名变化通常只需要更新配置和业务代码，不需要改通用手册。公共 API、生命周期、错误语义、构建或交付方式变化时，应修订手册版本并验证示例；重新生成后，各工程得到同一份新手册。旧生成包不会因仓库更新而被自动改写。
 
 本版本借鉴 AUTOSAR AP 的 CM 职责；公开命名空间为 `amw::cm`，不声明 `ara::com` 源码兼容或完整 AP 符合性。当前以静态配置的发布订阅为主，尚无 RPC/Method、Field、动态选源、配置热加载或零拷贝保证。
+
+## 独立观察程序
+
+在完整 AmwKit 根目录执行以下命令，使用与交付包匹配的 C++17 工具链和 CMake 3.22+。
+
+```bash
+cmake -S . -B ../observer-build -DCMAKE_BUILD_TYPE=Release
+cmake --build ../observer-build --target amw_monitor --config Release --parallel 3
+../observer-build/amw_monitor --seconds 10
+```
+
+多配置生成器到 Release 子目录寻找程序。可重复使用 `--only` 选择 `metadata/monitor.json` 中的 key。SOME/IP 先启动路由管理器，多主机用 `--host` 指定本机。输出每条通道的 JSON 统计和最新样本，Raw 只显示字节。匹配数为零时检查网卡、绑定和发布方。观察程序只订阅，DDS 使用 best effort 和 volatile。

@@ -101,8 +101,12 @@ Reader 要求 reliable 而对应 Writer 是 best_effort 会被拒绝。修改共
 
 预期得到 `out/delivery/qos/AmwKit/` 和 `out/build/qos/amw_producer`、`amw_consumer`。需要 SDK/Gen；失败时先按 [排错指南](TROUBLESHOOTING.md) 检查环境。实际网络验证方法和各平台证据见 [验证记录](../reference/SUPPORT.md)。
 
-只查看生成结果时，首先读 `metadata/qos.effective.json`：它按实例和端点列出最终值、模板名和警告。本节 typed 示例的私有配置在 `generated/qos.hpp`，binary 的私有配置在 `generated/endpoints/*_qos.hpp`。业务代码只需包含 `apps.hpp`。
+只查看生成结果时，首先读 `metadata/qos.effective.json`：它按实例和端点列出最终值、模板名和警告。本节 typed 示例的私有配置在 `generated/qos.hpp`，binary 的私有配置在 `generated/endpoints/*_qos.hpp`。字节接口使用 `apps.hpp`，Binary 结构体接口使用 `objects.hpp`。
 
 ## 7. 下一步
 
 校验后按 [交付指南](DELIVERY.md) 保存源工程并交付完整包。应用行为见 [运行手册](../app-guide/RUNTIME.md)；维护参数目录与 schema 的人员阅读 [依赖与参数维护](../development/DEPENDENCIES.md#5-维护-qos-参数目录)。
+
+## Binary 编码
+
+在“载荷模式”选择 AMW Binary V1 或 PCB1 兼容，可同时生成结构体和字节接口。旧工程省略 codec 时沿用 Raw，业务自定义字节布局。修改编码后应同时更新通信双方及[监控程序](MONITOR.md)。

@@ -2,7 +2,7 @@
 
 C++17 通信中间件及可视化工程工具。配置人员定义类型、App、输入输出和部署，生成一份 **AmwKit/**；各应用开发者集成同一份包，使用其中属于自己 App 的接口。
 
-当前版本为 0.2.0。整个工程选择一个通信组件：Fast DDS 或 vSomeIP。Fast DDS 默认传输二进制字节，业务布局与解析由应用负责；显式 typed 模式和 vSomeIP 提供生成的业务类型接口。公共 CM 管理端点、队列、线程、启停和统计，不提供业务处理确认。
+当前版本为 0.2.0。整个工程选择一个通信组件：Fast DDS 或 vSomeIP。Fast DDS 默认传输二进制字节，新建工程使用 AMW Binary V1，可选 PCB1 或 Raw；显式 typed 模式和 vSomeIP 提供生成的业务类型接口。公共 CM 管理端点、队列、线程、启停和统计，不提供业务处理确认。
 
 使用前按 [环境准备](docs/project-guide/START.md) 安装 Python 依赖、取得所选组件的三平台 SDK，并填写忽略的 `config.local.json`。然后在仓库根目录、已激活的 Python 环境中启动：
 
@@ -32,7 +32,7 @@ C++17 通信中间件及可视化工程工具。配置人员定义类型、App�
 
 | 通信模式 | 应用收发对象 | 业务编码 | AMW 日志/时间 |
 |---|---|---|---|
-| Fast DDS binary（默认） | `amw::cm::Bytes` | 应用负责，CM 使用固定 DDS 字节类型 | 不交付 |
+| Fast DDS binary（默认） | `amw::cm::Bytes` | 按 codec 生成结构体接口或使用 Raw，CM 使用固定 DDS 字节类型 | 不交付 |
 | Fast DDS typed | 生成的结构体/枚举 | 生成的转换与 DDS 类型支持 | 不交付 |
 | vSomeIP | 生成的结构体/枚举 | 生成的 SOME/IP 载荷编码 | 随包提供 |
 
@@ -48,3 +48,5 @@ C++17 通信中间件及可视化工程工具。配置人员定义类型、App�
 结果在 `out/delivery/binary_demo/AmwKit/`。不传 `--project` 时 CLI 加载的是显式 typed 的 `examples/demo/project.cm.json`，不是二进制示例。
 
 架构参考 AUTOSAR AP 的 CM 职责，当前公开命名空间为 `amw::cm`，不声明 `ara::com` 源码兼容或完整 AP 符合性。评估边界见 [CM 差距评估](docs/development/CM_GAP_ASSESSMENT.md)。
+
+从工程 JSON [监控通信](docs/project-guide/MONITOR.md)，可在工作台打开独立窗口，或单独构建和运行交付包中的 `amw_monitor`。

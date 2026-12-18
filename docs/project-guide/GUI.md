@@ -1,6 +1,6 @@
 # 用界面配置、生成和保存一个工程
 
-工程栏显示当前通信组件和载荷模式。点击“Fast DDS · Binary · 1 MiB”或“Fast DDS · Typed”可直接进入“载荷模式”，选择载荷模式。只有 binary 显示单条消息上限，应用负责字节编码和解析。迁移与可靠命令策略见 [二进制接入](../app-guide/BINARY.md)。
+工程栏显示当前通信组件和载荷模式。点击“Fast DDS · Binary · 1 MiB”或“Fast DDS · Typed”可直接进入“载荷模式”，选择载荷模式。只有 binary 显示单条消息上限，可选 AMW Binary V1、PCB1 兼容或 Raw。迁移与可靠命令策略见 [二进制接入](../app-guide/BINARY.md)。
 
 前提：按 [环境指南](START.md) 安装 Python 依赖，并配置所选组件的三平台 SDK。
 
@@ -18,7 +18,7 @@
 
 在浏览器打开终端打印的网址，默认是 `http://127.0.0.1:8765`。默认启动时页面加载仓库的 Fast DDS typed demo；它不会自动找回上一次未保存的编辑。
 
-选择顶部“工程 → 新建工程”，工程 ID 填 `vehicle_demo`。这是工程名称，不是 App 名，也不是消息类型。新工程使用 Fast DDS binary，默认单条消息上限 1 MiB。只沿用当前工程的 DDS Domain、普通共享内存开关、网卡地址和发现对端。类型、App、连接和部署实例均为空，消息策略从默认的 `state` 开始。需要复用完整配置时，可打开已有工程包并在“编辑完整模型”中修改工程 ID。
+选择顶部“工程 → 新建工程”，工程 ID 填 `vehicle_demo`。这是工程名称，不是 App 名，也不是消息类型。新工程使用 Fast DDS binary 和 AMW Binary V1，默认单条消息上限 1 MiB。只沿用当前工程的 DDS Domain、普通共享内存开关、网卡地址和发现对端。类型、App、连接和部署实例均为空，消息策略从默认的 `state` 开始。需要复用完整配置时，可打开已有工程包并在“编辑完整模型”中修改工程 ID。
 
 新建后主区按准备消息、添加应用、连接两端的顺序提供操作引导。页面顶部的工程名会显示 `vehicle_demo`，向下滚动时仍保持可见。浏览器标签也会显示工程名；有未保存修改时，标签名前有 `*`，工程名称旁显示“未保存更改”。新建、打开工程、编辑完整模型或撤销/重做后，名称都会同步更新。
 
@@ -28,7 +28,7 @@
 
 点击导航栏的“消息类型 → 导入类型 JSON”，选择仓库的 `examples/type-guide/perception.cmtypes.json`，检查预览后点击“应用”。左侧应出现 Category、Object、Frame 三个类型。点击类型会在相邻区域显示详情，可逐级查看字段结构；搜索框可输入类型名、嵌套字段名、说明或单位。
 
-它们的关系是：Frame 中有一个 Object 列表，Object 中有 Category 枚举。配置输出只需选择 Frame。binary 保留嵌套类型作为业务契约说明。typed 和 vSomeIP 会生成 Frame 及其依赖的业务类型。自己编写文件的方法见 [JSON 类型指南](../reference/JSON.md)。
+它们的关系是：Frame 中有一个 Object 列表，Object 中有 Category 枚举。配置输出只需选择 Frame。Raw 保留类型说明，AMW1 和 PCB1 生成嵌套对象。typed 和 vSomeIP 会生成 Frame 及其依赖的业务类型。自己编写文件的方法见 [JSON 类型指南](../reference/JSON.md)。
 
 “导入类型预览”按文件顺序列出新增、替换和版本冲突，可一次选择多个文件。展开“查看或编辑 JSON”修改后，首次点击“应用”会刷新预览，核对后再次点击“应用”提交。整批导入可以一次撤销。导入只是编辑步骤，完整检查在“校验”时进行。导入与已有类型同名且同版本的定义，会替换编辑器中的那份定义；同一 ID 的不同版本会被拒绝，原模型和撤销历史不变。
 
@@ -111,7 +111,7 @@
 
 点击“校验”，看到“校验通过”后，再点击“生成 AmwKit”。生成在后台执行，结果显示在页面底部的“操作结果”区域。
 
-生成前先查看底部状态栏的“生成目录”。默认输出为 `out/delivery/<工程ID>/AmwKit/`，本例是 `out/delivery/vehicle_demo/AmwKit/`。确认根目录有 `vehicle_demo.amw.json`，并有 `generated/apps.hpp`、`runtime/`、`dependencies/` 和根目录的 `CMakeLists.txt`。本例默认 binary，检查 `generated/endpoints/` 和 `metadata/binary-contract.json`。只有 typed 和 vSomeIP 生成 `generated/types.hpp`。如果生成时继续编辑了模型，页面会提示生成结果已经落后于当前编辑内容，需要再次生成。
+生成前先查看底部状态栏的“生成目录”。默认输出为 `out/delivery/<工程ID>/AmwKit/`，本例是 `out/delivery/vehicle_demo/AmwKit/`。确认根目录有 `vehicle_demo.amw.json`，并有 `generated/apps.hpp`、`runtime/`、`dependencies/` 和根目录的 `CMakeLists.txt`。本例默认 binary，检查 `generated/endpoints/` 和 `metadata/binary-contract.json`。本例还生成 `generated/types.hpp`、`generated/objects.hpp` 和 `generated/binary_codec.hpp`。如果生成时继续编辑了模型，页面会提示生成结果已经落后于当前编辑内容，需要再次生成。
 
 需要改位置时，点击底部生成路径（也可从“工程 → 生成位置设置”进入），填写运行 GUI 服务电脑上的绝对**根目录**，确认弹窗显示的生成路径和草稿路径后点“应用”。例如根目录 `/tmp/amw-delivery` 加工程 ID `vehicle_demo`，最终目录是 `/tmp/amw-delivery/vehicle_demo/AmwKit`。输入留空或点击“恢复默认位置”后应用，恢复仓库默认目录。设置只保存在当前浏览器站点的本机偏好中，换浏览器/端口需重新设置，不随 `.amw.json` 导出，也不影响 CLI。只应用位置不会立即创建或移动文件。
 
@@ -193,3 +193,7 @@ Windows 使用文件管理器复制整个工程草稿目录，包含 .revisions 
 保存先写完整新快照，再原子替换入口；并发读取只会加载完整的一版，写入失败保留上次入口。多标签同时保存同一工程时，最后完成的保存生效，不自动合并修改。旧快照保留供在途读取，清理草稿应在关闭编辑器及其他读取程序后整体备份、整体删除工程草稿目录。该机制保障进程中断与并发读写一致性，不承诺存储设备故障恢复。
 
 用 `./amw gui --project out/editor/<工程ID>/project.cm.json` 可继续编辑未完成的草稿；CLI validate/generate 仍会拒绝未完成配置。CLI 命令从仓库根目录执行。
+
+## 观察运行数据
+
+点击左侧“通信监控”打开独立窗口。校验后按实例选择消息并启动，详见[通信监控](MONITOR.md)。

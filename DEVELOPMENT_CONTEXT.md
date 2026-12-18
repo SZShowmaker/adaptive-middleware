@@ -12,7 +12,7 @@
 
 工程统一选择 Fast DDS 或 vSomeIP。公共 CM 的队列、线程、启停、Result 和指标与绑定分离；当前是静态发布订阅，无 Method/Field、动态服务选择或完整 ara::com 接口。
 
-- **Fast DDS 默认 binary**：公共 `Bytes/BinaryPublisher`，固定 `amw::wire::BytesV1` 类型；各 App 端点实现独立编译；binary 只生成 apps.hpp 和 endpoints/，不保留 apps.cpp/types.hpp/qos.hpp 占位文件。有效 QoS 快照独立输出，不为生成元数据渲染多余 C++。业务 JSON 类型仍需定义和校验，但不生成业务 DTO/IDL/TypeObject/递归转换。应用负责布局、解析和业务协议。
+- **Fast DDS 默认 binary**。CM 使用固定 BytesV1，每个 App 独立编译。缺省 codec 兼容 Raw。GUI 新建工程明确选择 amw1，另可选择 pcb1。两种编码均生成 apps.hpp 字节接口及 objects.hpp 结构体接口。
 - binary 默认载荷上限 1MiB，允许 1 字节至 16 MiB；队列按容器及 capacity 计费。仅 XCDR1，支持 UDP/普通 SHM，不支持 Data-sharing 或强制类型验证；Reliable 端点要求 `overflow=reject`。
 - **Fast DDS typed 显式选择**：生成 DTO、IDL 和转换，调用 Gen。仓库默认 CLI demo 明确为 typed，不代表新工程默认也是 typed。
 - **vSomeIP 使用类型化接口**：输出独立选择 UDP/TCP；节点、SD、数字标识和载荷契约独立于 DDS QoS。外部互通需遵守明确的编码约定；同机 IPC 不证明跨机网络协议。
@@ -49,3 +49,7 @@
 公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。binary 目录精简验证包含受控包重新生成、手改拒绝和模式切换；native 三种模式手册编译、binary 隔离网络收发与订阅重启通过。端点代码和有效 QoS/路由与精简前保持一致，Windows/ARM/板端未因此重验。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
 
 工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。当前公开版通过外部 SDK 配置运行的结果为 72 项 Python、binary/typed/vSomeIP/QoS 四组 CTest（6/6、6/6、7/7、1/1）及三模式随包手册构建通过。Linux Chromium 的 10 个脚本覆盖工作台导航、保存与撤销、类型导入、通信策略和生成交付。Windows Chrome 访问 WSL 服务的检查仅覆盖界面操作，未重测 Windows 原生运行库、ARM/板端或跨机通信。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
+
+## 通信监控
+
+CLI 和 GUI 都接受完整工程包。工作台的独立监控窗口和交付目标 amw_monitor 共用只读核心。入口和限制见 [监控指南](docs/project-guide/MONITOR.md)。Linux 已覆盖编解码、AMW1 浏览器、Typed 和同机 SOME/IP 订阅。跨机与板端监控待验证。

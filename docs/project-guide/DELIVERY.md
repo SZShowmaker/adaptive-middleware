@@ -32,7 +32,7 @@ GUI 的“导出工程包”用于保存完整工程；“导入类型”只接�
 
 交付整个 `AmwKit/`，包括 `generated/`、`runtime/`、`dependencies/`、`cmake/`、`toolchains/`、`metadata/`、`guide/` 以及根目录文件。vSomeIP 另有配置模板。不要只拷贝头文件或某个平台的库后仍把它称为完整生成包。
 
-交付时注明工程 ID、绑定和载荷模式、源工程版本、生成清单摘要、目标工具链及应用负责的字节契约。Fast DDS binary 的详细类型库只是设计信息，收发双方仍须约定布局、版本和校验方式。
+交付时注明工程 ID、绑定和载荷模式、源工程版本、生成清单摘要、目标工具链及 Binary 编码约定。Raw 的详细类型库只是设计信息，收发双方仍须约定布局、版本和校验方式。
 
 应用团队从包内 README 和 `guide/README.md` 开始；[通用集成手册](../app-guide/INTEGRATION.md)提供 CMake、三平台构建和运行依赖部署。手写业务文件与构建产物必须放在 AmwKit 外。
 

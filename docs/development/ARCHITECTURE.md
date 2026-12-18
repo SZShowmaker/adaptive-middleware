@@ -29,7 +29,7 @@
 | Fast DDS typed | DTO、IDL、Gen 类型支持、转换和 App 接口 | DTO → CM 队列 → DDS 类型转换/序列化 → SHM/UDP |
 | vSomeIP | DTO、SOME/IP 编码、数字标识和配置 | DTO → CM 队列 → SOME/IP 载荷 → 绑定传输 |
 
-binary 只生成 `apps.hpp` 与各 App 的端点/QoS 文件，不保留空的 `apps.cpp`、`types.hpp`、`qos.hpp`。不生成业务 DTO、IDL、TypeObject 或递归转换；详细类型库仍参与工程设计与引用检查。固定字节类型支持由运行库维护，应用负责业务编解码。仅支持 XCDR1，无 key、无 Data-sharing；默认载荷上限 1MiB，可配 1 字节至 16 MiB，历史内存默认 dynamic_reusable。
+Raw 只生成 `apps.hpp` 与各 App 的端点/QoS 文件，不保留空的 `apps.cpp`、`types.hpp`、`qos.hpp`。不生成业务 DTO、IDL、TypeObject 或递归转换；详细类型库仍参与工程设计与引用检查。固定字节类型支持由运行库维护，应用负责业务编解码。仅支持 XCDR1，无 key、无 Data-sharing；默认载荷上限 1MiB，可配 1 字节至 16 MiB，历史内存默认 dynamic_reusable。
 
 typed/vSomeIP 的 `types.hpp` 集中定义版本化类型和无版本公开别名，嵌套字段及 App 签名使用别名；模型拒绝同一类型 ID 的多版本和生成名称冲突。版本仍属于配置和线上身份，别名不自动提供协议兼容。
 
@@ -68,3 +68,9 @@ Fast DDS 交付只包含通信。vSomeIP 另含独立 log/time/TinyXML-2；日�
 `docs/app-guide/` 原样复制到 `guide/`，清单由 `GUIDE_FILES` 定义。增加随包页面须同步清单、逐字节交付测试和示例构建。项目专用接口清单从生成代码/metadata 查询，不写入通用手册。
 
 下一步：[构建](BUILD.md) → [验证](TESTING.md) → [提交](CONTRIBUTING.md)。产品边界见 [要求](REQUIREMENTS.md)，规范差距见 [CM 评估](CM_GAP_ASSESSMENT.md)。
+
+## Binary 与只读监控
+
+`codec.py` 生成普通 C++ 类型和逐字段编解码。对象接口组合字节接口，两者共享 CM 和 BytesV1。业务会话仍归应用。
+
+`monitor_generate.py` 按输出生成观察路由和字段访问代码。独立程序使用对应 NetworkBinding 和 Runtime，只注册订阅。Web 服务 `live.py` 在私有目录构建同一目标，接收按通道输出的 JSON，合并最新样本。页面只保留有限的趋势点。

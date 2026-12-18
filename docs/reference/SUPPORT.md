@@ -8,7 +8,7 @@
 |---|---|---|
 | 生成环境 | Linux Python 3.10+/jsonschema，GUI 与 CLI 共用逻辑，SDK 通过本地配置提供 | Windows 原生完整生成链尚未验收。 |
 | 交付目标 | Linux x64、ARM64 Linux、Windows x64，三平台 SDK 随包 | 工具链/ABI 必须匹配，不支持任意 Linux/编译器。 |
-| Fast DDS binary | 默认模式，按 App 生成端点/QoS，无占位入口文件；Bytes、固定 BytesV1、XCDR1、UDP/普通 SHM | 无业务 DTO、TypeObject、XCDR2、Data-sharing；布局与解析归应用。 |
+| Fast DDS binary | 默认模式，按 App 生成端点/QoS，无占位入口文件；Bytes、固定 BytesV1、XCDR1、UDP/普通 SHM | AMW1 / PCB1 支持 DTO 与字节，Raw 自行解析。无 TypeObject、XCDR2、Data-sharing。 |
 | Fast DDS typed | DTO、Gen/IDL、类型转换、DDS QoS | typed 与 binary 不互通；Data-sharing 配置不等于实际路径已验证。 |
 | vSomeIP | 类型化 Event；输出可选 UDP/TCP；SD、节点与路由宿主配置 | 无 Method/Field、SOME/IP-TP；外部互通需一致载荷契约。 |
 | 类型命名 | 无版本公开别名；一个类型 ID 一个版本 | 别名稳定不保证 ABI 或线上协议兼容。 |
@@ -46,3 +46,7 @@
 本机维护门禁已覆盖 72 项 Python 测试（含真实 HTTP 草稿保存、并发快照读取、失败注入和 Node QoS 预览对比），四示例校验与生成、binary/typed/vSomeIP/QoS 构建及 CTest（6/6、6/6、7/7、1/1），三模式随包手册固定示例编译。Fast DDS 的实际绑定测试覆盖接收转换异常后继续处理、转换在途停止、流量下销毁重建及匹配查询；SOME/IP 覆盖超时回滚、重复实例和启停。
 
 当前公开工作树未重新执行 ASan/UBSan；本机测试不能保证所有并发时序或平台无缺陷。运行库修改尚未做 Windows、ARM/板端或跨机重验。浏览器脚本在独立副本中用 Playwright 串行运行，单独验证 GUI 操作。自动回归命令见 [验证方法](../development/TESTING.md#自动回归入口)，已修复项及未决边界见 [评审](../development/REVIEW.md)。
+
+## 编解码和通信监控
+
+Linux x64 已验证 AMW1、PCB1 字节样本及非法数据拒绝。独立监控已编译 Raw、AMW1、Typed 和 vSomeIP，隔离回环实测 AMW1、Typed 和同机 SOME/IP，浏览器实测 AMW1 选路、字段、趋势与停止。上述检查未覆盖跨机或板端监控。
