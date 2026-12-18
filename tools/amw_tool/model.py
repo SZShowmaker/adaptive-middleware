@@ -304,6 +304,8 @@ def routes(model,iid):
 
 def read_bundle(path):
     path=Path(path).resolve();project=read(path)
+    if isinstance(project,dict) and set(project)=={'types','project','deployment'}:
+        return project
     # On disk: project envelope keeps semantic model and relocatable source references.
     object_(project,['format_version','type_files','deployment_file','model'])
     if project['format_version']!=1:fail('project','unsupported format')

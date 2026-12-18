@@ -240,6 +240,8 @@ def _generate_locked(model,output,config,cancel):
     try:
         platforms=assemble(root,config,cancel,binding=model["bundle"]["deployment"]["binding"])
         emit(model,root)
+        from . import monitor_generate
+        monitor_generate.emit(model, root)
         if not is_someip and not is_binary:
             (root/'generated/wire').mkdir()
             # Fast DDS-Gen otherwise shares /tmp/messages.idl.cc across concurrent projects.

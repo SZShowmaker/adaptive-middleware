@@ -46,3 +46,10 @@ if(AMW_BUILD_CM)
   endif()
 endif()
 include(cmake/Deploy.cmake)
+
+# Optional standalone observer. An application importing this kit never builds it by default.
+if(AMW_BUILD_CM AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  add_executable(amw_monitor EXCLUDE_FROM_ALL monitor/main.cpp)
+  target_link_libraries(amw_monitor PRIVATE amw::app amw::${AMW_BINDING})
+  amw_deploy(amw_monitor OPTIONAL)
+endif()

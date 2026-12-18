@@ -35,7 +35,7 @@ function(amw_deploy target)
       "-DAMW_CONFIG_DEST=$<TARGET_FILE_DIR:${target}>/config/logging.xml"
       -P "${_root}/cmake/CopyConfig.cmake" VERBATIM)
   endif()
-  install(TARGETS ${target} RUNTIME DESTINATION bin)
+  install(TARGETS ${target} RUNTIME DESTINATION bin ${ARGN})
   if(_runtime)
     install(FILES ${_runtime} DESTINATION bin)
   endif()
