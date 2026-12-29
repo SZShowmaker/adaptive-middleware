@@ -8,8 +8,9 @@
 
 1. [启动环境](project-guide/START.md)：Python 与外部 SDK 准备、首次启动、编译前提。
 2. [配置工程](project-guide/GUI.md)：工程菜单、数据流总览、应用消息表、类型搜索、部署实例和保存。
-3. 按项目组件配置通信：[Fast DDS 与 QoS](project-guide/FAST_DDS.md)或 [SOME/IP](project-guide/SOMEIP.md)。
-4. [生成与交付](project-guide/DELIVERY.md)：区分源配置、草稿、快照和交付包，交给应用团队。
+3. 按项目组件配置通信：[Fast DDS 与 QoS](project-guide/FAST_DDS.md)或 [SOME/IP](project-guide/SOMEIP.md)，需要请求应答或可读写状态时看 [Method 与 Field](project-guide/SOMEIP.md#method-与-field)。
+4. 可选 [服务模型和 ara::com 接口](project-guide/ARA_COM.md)，配置 Event、Method、Field 和提供、需求端口。
+5. [生成与交付](project-guide/DELIVERY.md)：区分源配置、草稿、快照和交付包，交给应用团队。
 
 [通信监控](project-guide/MONITOR.md)说明如何订阅工程消息、查看字段和独立运行。
 
@@ -21,9 +22,10 @@
 
 1. [应用手册入口](app-guide/README.md)：确认组件、载荷模式、接口位置和示例适用范围。
 2. [集成与三平台构建](app-guide/INTEGRATION.md)：完整 CMake、工具链与部署步骤。
-3. [应用接口](app-guide/API.md)：实例、发布、回调、Result、指标；binary 另读 [binary 目录与字节契约](app-guide/BINARY.md)，vSomeIP 另读 [路由与载荷约定](app-guide/SOMEIP.md)。
-4. [运行语义](app-guide/RUNTIME.md)：线程、队列、启停、所有权与可靠性边界。
-5. [应用排错](app-guide/TROUBLESHOOTING.md)：从编译、启动、匹配到收发及停止定位。
+3. [应用接口](app-guide/API.md)：实例、发布、回调、Result、指标；binary 另读 [binary 目录与字节契约](app-guide/BINARY.md)，vSomeIP 另读 [服务发现、请求应答与载荷约定](app-guide/SOMEIP.md)。
+4. 生成包包含 `metadata/service-model.json` 时可用 [Proxy 和 Skeleton](app-guide/ARA_COM.md)，发送前请区分[服务在线与事件订阅就绪](app-guide/ARA_COM.md#fast-dds-订阅与首帧)。
+5. [运行语义](app-guide/RUNTIME.md)：线程、队列、启停、所有权与可靠性边界。
+6. [应用排错](app-guide/TROUBLESHOOTING.md)：从编译、启动、匹配到收发及停止定位。
 
 这条路线的全部文档与固定示例原样交付到 `AmwKit/guide/`，离开中间件仓库仍能阅读。不需要应用开发者先学习生成器内部实现。
 
@@ -37,6 +39,8 @@
 4. [协作与提交](development/CONTRIBUTING.md)：公共源码、外部 SDK、个人配置、生成物的边界。
 
 设计参考：[产品要求](development/REQUIREMENTS.md)、[CM 规范差距](development/CM_GAP_ASSESSMENT.md)、[可评估的优化方向](development/IMPROVEMENTS.md)、[工程评审：缺陷、风险与改进](development/REVIEW.md)。
+
+[CM 压测和 SOME/IP 虚拟网络验证](development/TESTING.md#通信压力与服务恢复)覆盖并发启停、独立对端与服务恢复。
 
 专项操作：[SOME/IP 板端到 Windows 验证](development/SOMEIP_BOARD_VALIDATION.md)、[图片维护](diagrams/README.md)。
 

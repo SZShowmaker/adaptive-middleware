@@ -26,6 +26,9 @@ class ReviewRegressions(unittest.TestCase):
         for example in ('binary','demo','qos','someip'):
             model=load_project(ROOT/f'examples/{example}/project.cm.json')
             paths.append(project_paths(ROOT,model['bundle']['project']['project_id'])['output'])
+        for example in ('someip/rpc.cm.json','amw1/project.cm.json'):
+            model=load_project(ROOT/'examples'/example)
+            paths.append(project_paths(ROOT,model['bundle']['project']['project_id'])['output'])
         self.assertEqual(len(paths),len(set(paths)))
 
     def test_missing_deployment_and_reserved_path_are_model_errors(self):

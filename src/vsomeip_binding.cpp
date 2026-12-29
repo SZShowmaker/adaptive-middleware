@@ -1,5 +1,6 @@
 #include <amw/cm/vsomeip_binding.hpp>
 #include <amw/log/log.hpp>
+#include "someip_rpc.hpp"
 #include <vsomeip/vsomeip.hpp>
 #include <condition_variable>
 #include <cstdlib>
@@ -26,6 +27,10 @@ struct State {
 class Binding final:public NetworkBinding, public std::enable_shared_from_this<Binding> {
 public:
     Config config;
+    TypeRegistry registry;
+    detail::Rpc rpc;
+    std::map<std::string,std::shared_ptr<detail::Field>> fields;
+    std::map<std::string,std::shared_ptr<State>> required_ports;
     std::shared_ptr<vsomeip::application> app;
     std::map<std::string,std::shared_ptr<State>> states;
     std::filesystem::path temporary;
@@ -35,13 +40,24 @@ public:
     bool registered=false;
     std::once_flag events_offered;
     bool owns_name=false;
-    explicit Binding(Config c,TypeRegistry types):config(std::move(c)) {
+    explicit Binding(Config c,TypeRegistry types):config(std::move(c)),registry(std::move(types)) {
         for(const auto& r:config.routes){
-            auto s=std::make_shared<State>();s->route=r;s->codec=types.at(r.type_id);
+            auto s=std::make_shared<State>();s->route=r;s->codec=registry.at(r.type_id);
+            if (!r.publication) required_ports.emplace(r.key.substr(0,r.key.find('.')),s);
             if(!states.emplace(r.key,std::move(s)).second)throw std::invalid_argument("duplicate SOME/IP endpoint");
         }
     }
-    void start() {
+    bool available(const std::string& port) const override {
+        auto it = required_ports.find(port);
+        return it != required_ports.end() && it->second->available;
+    }
+    Result call(const std::string& key,const std::any& input,std::any& reply,std::chrono::milliseconds timeout) override {
+        auto port = required_ports.find(key.substr(0,key.find('.')));
+        if (port == required_ports.end()) return {Code::invalid_configuration,key};
+        return rpc.call(key,input,reply,timeout,port->second->available);
+    }
+    void cancel_calls() noexcept override {rpc.cancel();}
+    void activate(const Handlers& handlers) override {
         {std::lock_guard<std::mutex> lock(applications_mutex);
          if(!active_applications.insert(config.application).second)throw std::invalid_argument("SOME/IP instance already running in this process");
          owns_name=true;}
@@ -61,6 +77,7 @@ public:
         {std::ofstream out(file);out<<config.json;if(!out)throw std::runtime_error("cannot write generated SOME/IP configuration");}
         app=vsomeip::runtime::get()->create_application(config.application,file.string());
         if(!app||!app->init())throw std::runtime_error("vSomeIP initialization failed");
+        rpc.setup(app,config,registry,handlers,fields);
         for(auto& item:states){
             auto s=item.second;const auto r=s->route;
             const auto reliability=r.reliable?vsomeip::reliability_type_e::RT_RELIABLE:vsomeip::reliability_type_e::RT_UNRELIABLE;
@@ -71,7 +88,7 @@ public:
                     s->matched=static_cast<int>(s->subscribers.size());return true;
                 }));
             } else {
-                app->request_event(r.service,r.instance,r.event,{r.group},vsomeip::event_type_e::ET_EVENT,reliability);
+                app->request_event(r.service,r.instance,r.event,{r.group},r.getter?vsomeip::event_type_e::ET_FIELD:vsomeip::event_type_e::ET_EVENT,reliability);
                 app->register_subscription_status_handler(r.service,r.instance,r.group,r.event,[s](vsomeip::service_t,vsomeip::instance_t,vsomeip::eventgroup_t,vsomeip::event_t,uint16_t error){s->matched=(error==0&&s->available)?1:0;},true);
                 app->register_message_handler(r.service,r.instance,r.event,[s,limit=config.max_payload_bytes](const std::shared_ptr<vsomeip::message>& msg){
                     if(msg->get_message_type()!=vsomeip::message_type_e::MT_NOTIFICATION||msg->get_return_code()!=vsomeip::return_code_e::E_OK||msg->get_interface_version()!=s->route.major)return;
@@ -97,13 +114,18 @@ public:
                     for(const auto& entry:states){const auto& s=entry.second;const auto& r=s->route;
                         if(!r.publication&&r.service==service&&r.instance==instance){s->available=available;if(!available)s->matched=0;else app->subscribe(r.service,r.instance,r.group,r.major);}
                     }
+                    if (!available) rpc.lost(service,instance);
                 },r.major,r.minor);
         }
         app->register_state_handler([this](vsomeip::state_type_e state){
             if(state==vsomeip::state_type_e::ST_REGISTERED){
                 std::call_once(events_offered,[this]{
                     for(const auto& item:states){const auto& r=item.second->route;
-                        if(r.publication)app->offer_event(r.service,r.instance,r.event,{r.group},vsomeip::event_type_e::ET_EVENT,std::chrono::milliseconds(r.cycle_ms),false,true,nullptr,r.reliable?vsomeip::reliability_type_e::RT_RELIABLE:vsomeip::reliability_type_e::RT_UNRELIABLE);
+                        if(r.publication)app->offer_event(r.service,r.instance,r.event,{r.group},r.getter?vsomeip::event_type_e::ET_FIELD:vsomeip::event_type_e::ET_EVENT,std::chrono::milliseconds(r.cycle_ms),false,true,nullptr,r.reliable?vsomeip::reliability_type_e::RT_RELIABLE:vsomeip::reliability_type_e::RT_UNRELIABLE);
+                    }
+                    for (auto& item:fields) {
+                        auto& field=*item.second;
+                        field.announce(app);
                     }
                 });
                 std::set<std::tuple<uint16_t,uint16_t,bool>> seen;
@@ -111,6 +133,17 @@ public:
                     if(!seen.emplace(r.service,r.instance,r.publication).second)continue;
                     if(r.publication)app->offer_service(r.service,r.instance,r.major,r.minor);
                     else app->request_service(r.service,r.instance,r.major,r.minor);
+                }
+            } else {
+                for (auto& item : states) {
+                    auto& s = *item.second;
+                    s.available = false;
+                    s.matched = 0;
+                    if (!s.route.publication) rpc.lost(s.route.service,s.route.instance);
+                    else {
+                        std::lock_guard<std::mutex> lock(s.mutex);
+                        s.subscribers.clear();
+                    }
                 }
             }
             {std::lock_guard<std::mutex> lock(lifecycle);registered=state==vsomeip::state_type_e::ST_REGISTERED;}
@@ -120,11 +153,13 @@ public:
         std::unique_lock<std::mutex> lock(lifecycle);
         if(!registered_cv.wait_for(lock,std::chrono::milliseconds(config.startup_timeout_ms),[this]{return registered;}))throw std::runtime_error("vSomeIP registration timeout; check routing host and configuration");
     }
-    ~Binding() override {
+    ~Binding() override {shutdown();}
+    void shutdown() override {
+        rpc.stop();
         if(runner.joinable()){app->stop();runner.join();}
         if(app){app->clear_all_handler();vsomeip::runtime::get()->remove_application(config.application);app.reset();}
-        if(!temporary.empty()){std::error_code ec;std::filesystem::remove_all(temporary,ec);}
-        if(owns_name){std::lock_guard<std::mutex> lock(applications_mutex);active_applications.erase(config.application);}
+        if(!temporary.empty()){std::error_code ec;std::filesystem::remove_all(temporary,ec);temporary.clear();}
+        if(owns_name){std::lock_guard<std::mutex> lock(applications_mutex);active_applications.erase(config.application);owns_name=false;}
     }
     struct W final:Writer {
         std::shared_ptr<Binding> owner;std::shared_ptr<State> state;
@@ -133,6 +168,10 @@ public:
             try{
                 auto data=state->codec.encode(sample,owner->config.max_payload_bytes);
                 if(!state->route.reliable&&data.size()>1392)return {Code::invalid_sample,"UDP SOME/IP payload exceeds 1392 bytes; use TCP"};
+                if(state->route.getter) {
+                    owner->fields.at(state->route.key)->update(owner->app,std::move(data));
+                    return {};
+                }
                 auto payload=vsomeip::runtime::get()->create_payload();payload->set_data(data);
                 auto& r=state->route;owner->app->notify(r.service,r.instance,r.event,payload);return {};
             }catch(const std::exception& e){return {Code::transport_error,e.what()};}
@@ -164,6 +203,6 @@ std::shared_ptr<NetworkBinding> create(Config config,TypeRegistry types,const Ne
         if(pos==std::string::npos)throw std::invalid_argument("invalid SOME/IP generated configuration");
         config.json.replace(pos,marker.size(),"\"unicast\": \""+t.interface_address+"\"");
     }
-    auto binding=std::make_shared<Binding>(std::move(config),std::move(types));binding->start();return binding;
+    return std::make_shared<Binding>(std::move(config),std::move(types));
 }
 } // namespace amw::cm::someip

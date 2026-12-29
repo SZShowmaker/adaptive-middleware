@@ -1,5 +1,7 @@
 # SOME/IP 应用接入
 
+使用 [ara::com 兼容接口](ARA_COM.md) 时，Proxy 和 Skeleton 负责注册与启停，方法和属性读写返回 Future。本页的同步 App API 和线上传输约定继续适用。
+
 拿到 `AmwKit/` 后，按 [集成指南](INTEGRATION.md) 添加 CMake 子目录并链接 `amw::app`。业务包含 `apps.hpp`，构造 App、注册回调、调用 `runtime.start()`、`try_publish()` 和 `runtime.stop()`。CM 生命周期与 Fast DDS 共用；消息参数采用 DTO，与 Fast DDS binary 的 Bytes 接口不同。更换组件后需适配接口、重新生成并编译全部相关应用；不承诺两个后端二进制 ABI 或线上报文相同。
 
 查 `generation-manifest.json` 的 `binding` 确认所选组件。SOME/IP 包自带对应的三平台 SDK，不需要 Java、Gen 或 DDS SDK；`amw_deploy()` 部署相应动态库与默认日志 XML。
@@ -22,6 +24,27 @@
 - SOME/IP 消息没有本接口对应的 DDS 来源时间戳；`source_time_valid=false`，`dds_source_unix_ns=0`。使用接收单调时间或在业务消息中显式携带源时间戳。
 - 回调线程、样本所有权、CM 队列、溢出、停止时丢弃待处理数据等公共语义仍见 [API](API.md)。重复发送周期会重发最近有效样本，不能把每次接收都当作业务产生了新帧。
 
+## 服务发现和同步调用
+
+先检查 `generated/apps.hpp` 的 App 类与 `metadata/someip-contract.json`。若 methods 为空且事件没有 getter_id，沿用普通发布订阅。固定 RPC 示例的完整调用见 [提供端](examples/publisher.cpp)和[使用端](examples/subscriber.cpp) 中的 AMW_GUIDE_RPC 分支。其他工程请按自己的生成名称适配。
+
+1. 在首次 start 前，提供端为每个 Method 调用 `handle_<端口>_<方法>` 注册函数。函数接收请求的常量引用，返回响应结构体。每个 Field 调用 `init_<端口>_<事件>` 设置合法初值。缺失时启动失败，配置冻结后须重新构造 App。
+2. 使用端先注册全部输入回调，包括 Field 通知。启动后用 `runtime.available("输入端口名")` 查询该端口指定实例的 SD 可用状态。离线、停止、未知端口及非 SOME/IP 绑定返回 false。服务恢复后自动重新订阅。订阅 ACK 另看 matches。应用应给等待上线设期限。
+3. 调用 `call_<端口>_<方法>(请求, 响应, 超时)`、`get_<端口>_<事件>(响应, 超时)` 或 `set_<端口>_<事件>(请求, 响应, 超时)`。使用 std::chrono::milliseconds，范围 1 毫秒至 24 小时。返回 Result，成功后才能使用响应。调用线程同步等待，请在业务线程调用，同 Runtime 的回调内调用会返回 would_deadlock。
+4. Field 在每次启动时恢复注册初值。Getter 发送空载荷，返回当前值。Setter 接受通过载荷校验的值，直接更新缓存并返回新值，无业务审批或持久化。只读 Field 不提供 Setter。提供端也可通过原发布接口更新，入队与缓存更新之间有延迟。首次订阅可收到当前值，同值更新可能合并，不能靠通知次数统计写入。
+
+每个运行实例最多 64 个在途客户端调用。提供端有一个串行工作线程，最多排队 64 个请求，排队报文总量还受 endpoint_queue_bytes 限制（每个请求含 16 字节头）。慢方法会拖延其他方法和 Field 访问。处理函数应合作退出，stop 等待已进入的函数返回。request_stop 取消本地等待，未执行的排队请求会丢弃。运行库不自动重试。
+
+| 返回值 | 建议处理 |
+|---|---|
+| unavailable / not_running | 确认服务已被发现、本地 Runtime 尚在运行。 |
+| timeout | 响应等待超时，迟到响应会丢弃。超时或取消后远端仍可能执行，先核实业务状态再考虑重试。 |
+| queue_full | 客户端并发达到上限，降低并发。 |
+| remote_error | 核对 detail 的 SOME/IP 返回码。对端处理异常、队列已满或请求格式错误均可能返回错误。 |
+| invalid_sample / invalid_configuration / transport_error | 检查数据范围、超时参数、类型和传输状态。 |
+
+请求按服务、实例、方法及客户端和会话组成的 Request ID 匹配。会话号由 SDK 分配，跨进程重启或编号回绕时若要求严格去重，需业务会话号。监控只观察通知，不主动读写 Field 或调用方法。
+
 ## 与外部应用约定载荷
 
 `metadata/someip-contract.json` 列出本包所有端点的 ID、服务版本、UDP/TCP、端口、类型与最大长度，`metadata/someip.effective.json` 是补全默认值后的配置。对端需匹配 `someip-be-v1`：
@@ -37,4 +60,4 @@
 | sequence | 大端 uint32 元素区域字节数，然后连续元素；不是元素数量 |
 | string | 大端 uint32 后续字节数，UTF-8 BOM `EF BB BF` + UTF-8 内容 + `00`；长度包含 BOM/NUL，类型 max_length 只限制内容字节数 |
 
-解码拒绝非法枚举、非法 UTF-8、越界长度、截断和多余字节。不同序列化布局需双方先协调，本版不自动适配其他厂商默认编码。它是受约束的 SOME/IP Event 实现，不代表完整 AUTOSAR AP 符合性，也不包含 Method/Field、安全、E2E 或 DDS 桥接。
+解码拒绝非法枚举、非法 UTF-8、越界长度、截断和多余字节。不同序列化布局需双方先协调，本版不自动适配其他厂商默认编码。本实现不声明完整 AUTOSAR AP 符合性，不包含安全、E2E 或 DDS 桥接。

@@ -9,7 +9,7 @@ function typeReferences(t){
 }
 function outputTypeUses(){
  const uses=[];
- for(const app of model.project.apps)for(const port of app.provides)for(const event of service(port.interface)?.events||[])uses.push({app:app.id,key:event.type.ref+'@'+event.type.version,label:app.id+'.'+port.id+'.'+event.name});
+ for(const app of model.project.apps)for(const port of app.provides)for(const event of notifications(service(port.interface)))uses.push({app:app.id,key:event.type.ref+'@'+event.type.version,label:app.id+'.'+port.id+'.'+event.name});
  return uses;
 }
 function renderTypeLibrary(){
@@ -133,7 +133,7 @@ function selectApp(id,side){
  renderApp();
 }
 function portMessages(port,input){
- return (service(port.interface)?.events||[]).filter(event=>!input||port.events.includes(event.id));
+ return (notifications(service(port.interface))).filter(event=>!input||port.events.includes(event.id));
 }
 function messageCount(app,side){
  return app[side].reduce((n,port)=>n+portMessages(port,side==='requires').length,0);

@@ -1,4 +1,6 @@
 #pragma once
+#include <any>
+#include <map>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -17,7 +19,10 @@ enum class Code {
     invalid_sample,
     transport_error,
     would_deadlock,
-    invalid_configuration
+    invalid_configuration,
+    unavailable,
+    timeout,
+    remote_error
 };
 struct Result {
     Code code{Code::ok};
@@ -29,6 +34,7 @@ struct Result {
 struct Metrics {
     uint64_t submitted{}, accepted{}, replaced{}, rejected{}, sent{}, send_failed{}, received{}, delivered{},
         callback_failed{}, receive_failed{}, queue_high_water{}, queued_bytes{};
+    uint64_t queue_bytes_high_water{};
     std::string last_error; // Most recent observed local failure; bounded to 512 bytes.
 };
 struct SampleInfo {
@@ -76,11 +82,21 @@ class Reader {
   public:
     virtual ~Reader() = default;
     virtual int matches() const = 0;
+    virtual bool ready() const { return matches() > 0; }
 };
+using MethodHandler = std::function<std::any(const std::any&)>;
+using Handlers = std::map<std::string, MethodHandler>;
 // Binding owns protocol details. Neither the CM API nor its DTOs require DDS headers.
 class NetworkBinding {
   public:
     virtual ~NetworkBinding() = default;
+    virtual void activate(const Handlers&) {}
+    virtual void cancel_calls() noexcept {}
+    virtual void shutdown() {}
+    virtual bool available(const std::string&) const { return false; }
+    virtual Result call(const std::string&, const std::any&, std::any&, std::chrono::milliseconds) {
+        return {Code::invalid_configuration, "binding does not support RPC"};
+    }
     virtual std::shared_ptr<Writer> writer(const Event &) = 0;
     virtual std::shared_ptr<Reader> reader(const Event &, Receive) = 0;
 };
@@ -123,11 +139,17 @@ class Runtime {
     PublisherBase add_publisher(Event);
     void add_subscription(Event, Receive);
     void expect_subscription(std::string key);
+    void set_handler(std::string key, MethodHandler);
+    bool available(const std::string& required_port) const;
+    Result call(const std::string& key, const std::any& request, std::any& reply,
+                std::chrono::milliseconds timeout);
     Result start();
     void request_stop();
     Result stop();
     Metrics metrics(const std::string &key) const;
     int matches(const std::string &key) const;
+    // Readiness may require a reciprocal match when both endpoints are local.
+    bool subscription_ready(const std::string &key) const;
     bool running() const;
 
   private:

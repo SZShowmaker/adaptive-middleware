@@ -34,7 +34,7 @@ C++17 通信中间件及可视化工程工具。配置人员定义类型、App�
 |---|---|---|---|
 | Fast DDS binary（默认） | `amw::cm::Bytes` | 按 codec 生成结构体接口或使用 Raw，CM 使用固定 DDS 字节类型 | 不交付 |
 | Fast DDS typed | 生成的结构体/枚举 | 生成的转换与 DDS 类型支持 | 不交付 |
-| vSomeIP | 生成的结构体/枚举 | 生成的 SOME/IP 载荷编码 | 随包提供 |
+| vSomeIP | 生成的结构体/枚举 | 生成的 SOME/IP 载荷编码，支持 Event、同步 Method 和 Field | 随包提供 |
 
 三种模式共用 CM 生命周期和 `amw::app` 构建入口，但切换字节/类型化接口需要应用适配。不同协议之间没有自动桥接。typed/vSomeIP 使用无版本号类型别名；每个类型 ID 在工程内只允许一个版本。
 
@@ -47,6 +47,8 @@ C++17 通信中间件及可视化工程工具。配置人员定义类型、App�
 
 结果在 `out/delivery/binary_demo/AmwKit/`。不传 `--project` 时 CLI 加载的是显式 typed 的 `examples/demo/project.cm.json`，不是二进制示例。
 
-架构参考 AUTOSAR AP 的 CM 职责，当前公开命名空间为 `amw::cm`，不声明 `ara::com` 源码兼容或完整 AP 符合性。评估边界见 [CM 差距评估](docs/development/CM_GAP_ASSESSMENT.md)。
+vSomeIP 的 [服务发现、Method 和 Field 示例](docs/project-guide/SOMEIP.md#method-与-field)包含类型化请求应答和可读写状态。
+
+默认使用 `amw::cm`。工作台“服务模型”可选生成 [ara::com 兼容接口](docs/project-guide/ARA_COM.md)，包含服务级 Proxy、Skeleton 及实例映射。只覆盖 R25-11 部分源码接口，未验证完整 AP 符合性。评估边界见 [CM 差距评估](docs/development/CM_GAP_ASSESSMENT.md)。
 
 从工程 JSON [监控通信](docs/project-guide/MONITOR.md)，可在工作台打开独立窗口，或单独构建和运行交付包中的 `amw_monitor`。

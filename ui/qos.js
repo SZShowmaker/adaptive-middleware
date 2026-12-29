@@ -68,7 +68,7 @@ function instanceEndpoints(instance){
  const app=model.project.apps.find(a=>a.id===instance.app),endpoints=[];
  for(const direction of ['provides','requires']){
   for(const port of app?.[direction]||[]){
-   for(const event of service(port.interface)?.events||[]){
+   for(const event of notifications(service(port.interface))){
     if(direction==='provides'||port.events.includes(event.id))endpoints.push({key:port.id+'.'+event.name,direction});
    }
   }

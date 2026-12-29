@@ -15,7 +15,12 @@ DEFAULTS = {'network':'amw', 'log_level':'warning', 'max_payload_bytes':1048576,
 def number(lo,hi,default):return {'type':'integer','minimum':lo,'maximum':hi,'default':default}
 def obj(properties):return {'type':'object','properties':properties,'additionalProperties':False}
 def mapping(value):return {'type':'object','additionalProperties':value}
-EVENT_SCHEMA=obj({'event_id':number(32768,65534,32769),'eventgroup_id':number(1,65534,1),
+TYPE_REF={**obj({'ref':{'type':'string'},'version':{'type':'string'}}),'required':['ref','version']}
+METHOD_SCHEMA={**obj({'method_id':number(1,32767,1),'request':TYPE_REF,'response':TYPE_REF,
+                     'transport':{'enum':['udp','tcp'],'default':'tcp'}}),
+               'required':['method_id','transport'],
+               'dependencies':{'request':['response'],'response':['request']}}
+EVENT_SCHEMA=obj({'getter_id':number(1,32767,1),'setter_id':number(1,32767,2),'event_id':number(32768,65534,32769),'eventgroup_id':number(1,65534,1),
                   'transport':{'enum':['udp','tcp'],'default':'udp'},'cycle_ms':number(0,3600000,0)})
 PORT_SCHEMA=obj({'instance_id':number(1,65534,1),'udp_port':number(1024,65535,30500),'tcp_port':number(1024,65535,30500)})
 SCHEMA=obj({'network':{'type':'string','pattern':'^[A-Za-z][A-Za-z0-9_]{0,39}$','default':'amw'},
@@ -24,7 +29,7 @@ SCHEMA=obj({'network':{'type':'string','pattern':'^[A-Za-z][A-Za-z0-9_]{0,39}$',
  'startup_timeout_ms':number(100,60000,5000),
  'sd':obj({k:({'type':'string','default':v} if isinstance(v,str) else number(0 if k not in ('port','ttl','cyclic_offer_delay','repetitions_base_delay') else 1, 65535 if k=='port' else (10 if k=='repetitions_max' else 16777215),v)) for k,v in SD.items()}),
  'hosts':mapping(obj({'address':{'type':'string','default':'127.0.0.1'},'routing':{'type':'string','default':''}})),
- 'services':mapping(obj({'service_id':number(1,65534,1),'major':number(0,254,1),'minor':number(0,4294967294,0),'events':mapping(EVENT_SCHEMA)})),
+ 'services':mapping(obj({'service_id':number(1,65534,1),'major':number(0,254,1),'minor':number(0,4294967294,0),'events':mapping(EVENT_SCHEMA),'methods':mapping(METHOD_SCHEMA)})),
  'instances':mapping(obj({'host':{'type':'string','default':'local'},'client_id':number(1,65534,1), 'external':{'type':'boolean','default':False},'ports':mapping(PORT_SCHEMA)}))})
 
 def stable(name,low,span):return low+int.from_bytes(hashlib.sha256(name.encode()).digest()[:4],'big')%span
@@ -40,7 +45,7 @@ def normalize(bundle):
     for service in b['project']['service_interfaces']:
         sid=service['id'];v=s['services'].setdefault(sid,{})
         v.setdefault('service_id',stable(sid,1,65534));v.setdefault('major',1);v.setdefault('minor',0);v.setdefault('events',{})
-        for e in service['events']:
+        for e in service['events']+service.get('fields',[]):
             x=v['events'].setdefault(str(e['id']),{})
             for k,val in {'event_id':32768+e['id'] if e['id']<32767 else stable(e['name'],32768,32767), 'eventgroup_id':min(e['id'],65534),'transport':'udp','cycle_ms':0}.items():x.setdefault(k,val)
     for i in dep['instances']:
@@ -79,9 +84,28 @@ def validate(model,fail):
         unique(v['service_id'],services,'someip.services.'+sid)
         events={str(e['id']):e for e in model['services'][sid]['events']}
         if set(v['events'])!=set(events):fail(sid,'SOME/IP event configuration must match the service events')
+        from .model import name, typekey, integer
         ids=set();groups=set()
+        for method, spec in v.get('methods',{}).items():
+            path=sid+'.'+method
+            if 'request' not in spec or 'response' not in spec:fail(path,'missing method request/response')
+            name(method,path)
+            if method in {e['name'] for e in events.values()}:fail(path,'method name conflicts with event')
+            integer(spec['method_id'],1,32767,path)
+            unique(spec['method_id'],ids,path)
+            for part in ('request','response'):
+                ref=spec[part]
+                if model['types'].get(typekey(ref),{}).get('kind')!='struct':
+                    fail(path+'.'+part,'expected a known struct type and version')
+                limit=min(s['max_payload_bytes'],1392) if spec['transport']=='udp' else s['max_payload_bytes']
+                if max_size(ref,model['types'])>limit:fail(path+'.'+part,'RPC payload exceeds limit; choose TCP or reduce bounds')
         for eid,e in v['events'].items():
             unique(e['event_id'],ids,sid+'.'+eid)
+            if 'setter_id' in e and 'getter_id' not in e:fail(sid+'.'+eid,'setter requires getter_id')
+            for key in ('getter_id','setter_id'):
+                if key in e:
+                    integer(e[key],1,32767,sid+'.'+eid+'.'+key)
+                    unique(e[key],ids,sid+'.'+eid+'.'+key)
             # One group per output prevents unrelated notifications/transport coupling.
             unique(e['eventgroup_id'],groups,sid+'.'+eid+'.eventgroup_id')
             size=max_size(events[eid]['type'],model['types'])
@@ -95,7 +119,7 @@ def validate(model,fail):
             port=next(p0 for p0 in model['apps'][model['instances'][iid]['app']]['provides'] if p0['id']==p)
             service=s['services'][port['interface']['ref']]
             unique((service['service_id'],settings['instance_id']),instances,iid+'.'+p)
-            for transport in set(e['transport'] for e in service['events'].values()):
+            for transport in {e['transport'] for e in [*service['events'].values(),*service.get('methods',{}).values()]}:
                 if transport=='tcp' and 31490<=settings['tcp_port']<=31999:fail(iid+'.'+p,'TCP ports 31490..31999 are reserved for Windows local routing IPC')
                 unique((s['hosts'][v['host']]['address'],transport,settings[transport+'_port']),used_ports,iid+'.'+p)
     for hid,host in s['hosts'].items():
@@ -109,7 +133,12 @@ def validate(model,fail):
     for iid in model['instances']:
         # Duplicate subscriptions to the same remote event cannot silently overwrite handlers.
         seen=set()
+        for method in methods(model,iid):
+            unique((method['service_id'],method['instance_id'],method['method_id']),seen,iid+'.'+method['endpoint'])
         for r in model_routes(model,iid):
+            cfg=r['someip']
+            for k in ('getter_id','setter_id'):
+                if k in cfg:unique((cfg['service_id'],cfg['instance_id'],cfg[k]),seen,iid+'.'+r['key'])
             if r['direction']=='requires':unique((r['someip']['service_id'],r['someip']['instance_id'],r['someip']['event_id']),seen,iid+'.'+r['key'])
     return model
 
@@ -138,12 +167,15 @@ def configuration(model,iid):
     services=[]
     for i in apps:
         grouped={}
+        ports={p['id']:s['services'][p['interface']['ref']] for p in model['apps'][model['instances'][i['name']]['app']]['provides']}
         for r in model_routes(model,i['name']):
             if r['direction']!='provides':continue
             c=r['someip'];key=(c['service_id'],c['instance_id'])
             x=grouped.setdefault(key,{'service':key[0],'instance':key[1],'events':[],'eventgroups':[]})
             x['reliable' if c['transport']=='tcp' else 'unreliable']=c[c['transport']+'_port']
-            x['events'].append({'event':c['event_id'],'is_field':False,'is_reliable':c['transport']=='tcp'})
+            for m in ports[r['port']].get('methods',{}).values():
+                x['reliable' if m['transport']=='tcp' else 'unreliable']=c[m['transport']+'_port']
+            x['events'].append({'event':c['event_id'],'is_field':'getter_id' in c,'is_reliable':c['transport']=='tcp'})
             x['eventgroups'].append({'eventgroup':c['eventgroup_id'],'events':[c['event_id']]})
         services.extend(grouped.values())
     # Preserve the SDK platform defaults: Unix-domain sockets on Linux,
@@ -155,3 +187,17 @@ def configuration(model,iid):
             'logging':{'level':s['log_level'],'console':True,'dlt':False,'file':{'enable':False}},
             'max-payload-size-reliable':s['max_payload_bytes'],'max-payload-size-local':s['max_payload_bytes'],
             'endpoint-queue-limit-external':s['endpoint_queue_bytes'],'endpoint-queue-limit-local':s['endpoint_queue_bytes']}
+
+
+def methods(model,iid):
+    instance=model['instances'][iid]
+    app=model['apps'][instance['app']]
+    settings=model['someip']
+    for direction in ('provides','requires'):
+        for port in app[direction]:
+            service=settings['services'][port['interface']['ref']]
+            target={'instance':iid,'provided':port['id']} if direction=='provides' else instance['requires'][port['id']]
+            address=settings['instances'][target['instance']]['ports'][target['provided']]
+            for name,method in service.get('methods',{}).items():
+                yield {'endpoint':port['id']+'.'+name,'direction':direction,**method,**address,
+                       **{k:service[k] for k in ('service_id','major','minor')}}

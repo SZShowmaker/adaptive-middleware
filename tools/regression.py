@@ -48,14 +48,16 @@ def main():
         run('python',[sys.executable,'-m','unittest','discover','-s','tests','-p','test_*.py'])
         run('docs',[sys.executable,'tools/check_docs.py'])
         run('schemas',[sys.executable,'tools/update_qos_schema.py','--check'])
-        for mode,example in [('binary','binary'),('typed','demo'),('someip','someip'),('qos','qos')]:
-            source=ROOT/f'examples/{example}/project.cm.json';kit=output/mode/'AmwKit';build=output/('build-'+mode)
+        for mode,example in [('binary','binary'),('typed','demo'),('someip','someip'),('rpc','someip'),('ara','someip'),('qos','qos')]:
+            source=ROOT/'examples'/example/(mode+'.cm.json' if mode in ('rpc','ara') else 'project.cm.json');kit=output/mode/'AmwKit';build=output/('build-'+mode)
             run('validate-'+mode,[sys.executable,ROOT/'amw','validate','--project',source])
             cmd=[sys.executable,ROOT/'amw','generate','--project',source,'--output',kit]
             if args.config:cmd+=['--config',args.config.resolve()]
             run('generate-'+mode,cmd)
             run('configure-'+mode,['cmake','-S',ROOT/'tests/qos-client' if mode=='qos' else ROOT,'-B',build,
                                   '-DAMW_GENERATED_DIR='+str(kit),'-DCMAKE_BUILD_TYPE=Release',
+                                  '-DAMW_BUILD_ARA_EXAMPLE='+('ON' if mode=='ara' else 'OFF'),
+                                  '-DAMW_BUILD_RPC_EXAMPLE='+('ON' if mode=='rpc' else 'OFF'),
                                   '-DAMW_BUILD_DEMO='+('ON' if mode in ('typed','someip') else 'OFF')])
             run('build-'+mode,['cmake','--build',build,'--parallel',args.jobs])
             test=['ctest','--test-dir',build,'--output-on-failure','--no-tests=error']

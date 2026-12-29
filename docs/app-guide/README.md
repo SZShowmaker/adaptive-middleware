@@ -27,6 +27,7 @@ Fast DDS 包不提供 AMW 日志/时间。vSomeIP 需要这些功能时阅读 [�
 | `generated/apps.hpp` | 本工程有哪些 App 类、发布成员和 `on_...` 回调注册函数。 |
 | `generated/types.hpp` | 仅 typed/vSomeIP 提供业务结构体、枚举；binary 的 apps.hpp 直接引入公共 Bytes。 |
 | `metadata/model.resolved.json` | 生成时的源配置快照（省略的 QoS 默认值见有效策略快照）：App、部署实例、字段说明/单位/边界、策略和网络配置。 |
+| `metadata/service-model.json` | 仅在启用 [ara::com 兼容接口](ARA_COM.md) 时提供，记录服务、提供和需求实例映射。 |
 | `metadata/routes.json` | 各实例的端点键、DDS Topic 或 SOME/IP 标识、输入来源对应的消息路由及最终策略。 |
 | `metadata/someip-contract.json` | SOME/IP 外部接口标识和载荷布局（选择 vSomeIP 时）。 |
 | `metadata/qos.effective.json` | Fast DDS 的每个实例、端点的完整有效 QoS，以及默认值目录版本和警告。 |
@@ -57,7 +58,7 @@ Fast DDS 包不提供 AMW 日志/时间。vSomeIP 需要这些功能时阅读 [�
 
 消息字段或 App 名变化通常只需要更新配置和业务代码，不需要改通用手册。公共 API、生命周期、错误语义、构建或交付方式变化时，应修订手册版本并验证示例；重新生成后，各工程得到同一份新手册。旧生成包不会因仓库更新而被自动改写。
 
-本版本借鉴 AUTOSAR AP 的 CM 职责；公开命名空间为 `amw::cm`，不声明 `ara::com` 源码兼容或完整 AP 符合性。当前以静态配置的发布订阅为主，尚无 RPC/Method、Field、动态选源、配置热加载或零拷贝保证。
+默认接口为 `amw::cm`。可选的 [ara::com 兼容接口](ARA_COM.md) 提供服务级 Proxy、Skeleton 和部分 Core 类型，未验证完整 AP 符合性。当前以静态配置的发布订阅为主，vSomeIP 另支持 [同步 Method 和 Field](SOMEIP.md)。尚无动态选源、配置热加载或零拷贝保证。
 
 ## 独立观察程序
 

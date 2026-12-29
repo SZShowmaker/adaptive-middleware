@@ -32,6 +32,22 @@ int main(int argc, char** argv) {
             std::cerr << "start: " << started.detail << '\n';
             return 2;
         }
+#ifdef AMW_GUIDE_RPC
+        using namespace std::chrono_literals;
+        auto deadline = std::chrono::steady_clock::now() + 5s;
+        while (!app.runtime.available("perception") && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(20ms);
+        amw_generated::demo_Health reply;
+        auto result = app.call_perception_check({false, 42}, reply, 2s);
+        if (!result || !reply.healthy || reply.code != 43) {
+            std::cerr << "method failed " << result.detail << '\n';
+            return 4;
+        }
+        if (!app.set_perception_health({true, 8}, reply, 2s) ||
+            !app.get_perception_health(reply, 2s)) return 5;
+        // Concurrent provider updates can change the value between Set and Get.
+        std::cout << "health code=" << reply.code << '\n';
+#endif
         // A real application would run its own control loop here.
         std::this_thread::sleep_for(std::chrono::seconds(seconds));
         const auto stopped = app.runtime.stop();

@@ -48,7 +48,7 @@ TransportConfig apply_network_options(TransportConfig config, const NetworkOptio
             throw std::invalid_argument("invalid network peer IPv4: " + peer);
     return config;
 }
-class Endpoint : public std::enable_shared_from_this<Endpoint> {
+class Endpoint {
   public:
     struct Item {
         Sample sample;
@@ -57,20 +57,23 @@ class Endpoint : public std::enable_shared_from_this<Endpoint> {
     };
     Event event;
     Receive receive;
-    bool publication{false}, accepting{false}, finished{true};
+    bool publication{false}, accepting{false};
+    std::thread worker;
+    std::atomic<uint64_t> generation{0};
     const void *owner{};
     mutable std::mutex mutex;
-    std::condition_variable changed, exited;
+    std::condition_variable changed;
     std::deque<Item> queue;
     Metrics count;
-    void receive_error(const std::string& detail) {
+    void receive_error(uint64_t source, const std::string& detail) {
         std::lock_guard<std::mutex> lock(mutex);
+        if (!accepting || source != generation) return;
         ++count.receive_failed;
         count.last_error = detail.substr(0, 512);
     }
     std::shared_ptr<Writer> writer;
     std::shared_ptr<Reader> reader;
-    Result enqueue(Sample sample, SampleInfo info = {}) {
+    Result enqueue(Sample sample, SampleInfo info, uint64_t source) {
         size_t bytes{};
         try {
             if (!sample || !event.validate(sample.get()))
@@ -80,6 +83,7 @@ class Endpoint : public std::enable_shared_from_this<Endpoint> {
             return {Code::invalid_sample, event.key};
         }
         std::lock_guard<std::mutex> lock(mutex);
+        if (source != generation) return {Code::not_running, event.key};
         ++count.submitted;
         if (!accepting) {
             ++count.rejected;
@@ -108,7 +112,8 @@ class Endpoint : public std::enable_shared_from_this<Endpoint> {
         if (!publication)
             ++count.received;
         count.queue_high_water = std::max<uint64_t>(count.queue_high_water, queue.size());
-        changed.notify_one();
+        count.queue_bytes_high_water = std::max(count.queue_bytes_high_water, count.queued_bytes);
+        if (queue.size() == 1) changed.notify_one();
         return {};
     }
     void request_stop() {
@@ -123,17 +128,9 @@ class Endpoint : public std::enable_shared_from_this<Endpoint> {
         {
             std::lock_guard<std::mutex> lock(mutex);
             accepting = true;
-            finished = false;
+            if (publication) ++generation;
         }
-        // The worker owns its state until exit. stop() waits on exited; no raw Runtime is accessed.
-        try {
-            std::thread([self = shared_from_this()] { self->work(); }).detach();
-        } catch (...) {
-            std::lock_guard<std::mutex> lock(mutex);
-            accepting = false;
-            finished = true;
-            throw;
-        }
+        worker = std::thread([this] { work(); });
     }
     void work() {
         active_runtime = owner;
@@ -190,19 +187,27 @@ class Endpoint : public std::enable_shared_from_this<Endpoint> {
             }
         }
         active_runtime = nullptr;
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            finished = true;
-            exited.notify_all();
-        }
     }
+    // Only the lifecycle owner launches and joins. This also waits for thread-local destructors.
     void wait() {
-        std::unique_lock<std::mutex> lock(mutex);
-        exited.wait(lock, [&] { return finished; });
+        if (worker.joinable()) worker.join();
     }
     Metrics snapshot() const {
         std::lock_guard<std::mutex> lock(mutex);
         return count;
+    }
+    bool subscription_ready() const {
+        std::shared_ptr<Reader> r;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (accepting) r = reader;
+        }
+        // An unavailable status must keep a noexcept subscription poll pending.
+        try {
+            return r && r->ready();
+        } catch (...) {
+            return false;
+        }
     }
     int matches() const {
         std::shared_ptr<Writer> w;
@@ -222,6 +227,18 @@ class Runtime::Impl {
   public:
     explicit Impl(BindingFactory f) : factory(std::move(f)) {}
     BindingFactory factory;
+    Handlers handlers;
+    std::condition_variable idle;
+    size_t calls{};
+    // Under activation, running gates new users. Release the lock while the SDK drains.
+    void shutdown() {
+        if (!binding) return;
+        binding->cancel_calls();
+        std::unique_lock<std::mutex> lock(activation);
+        idle.wait(lock, [&]{return calls == 0;});
+        lock.unlock();
+        binding->shutdown();
+    }
     std::shared_ptr<NetworkBinding> binding;
     std::vector<std::shared_ptr<Endpoint>> endpoints;
     mutable std::mutex lifecycle;
@@ -267,6 +284,45 @@ void Runtime::expect_subscription(std::string key) {
         throw std::logic_error("configure expectations before first start");
     impl_->required.push_back(std::move(key));
 }
+void Runtime::set_handler(std::string key, MethodHandler handler) {
+    if (active_runtime == impl_.get()) throw std::logic_error("cannot configure from callback");
+    std::lock_guard<std::mutex> lock(impl_->lifecycle);
+    if (impl_->sealed) throw std::logic_error("configure before first start");
+    if (!handler || impl_->handlers.count(key)) throw std::invalid_argument("empty or duplicate handler");
+    impl_->handlers.emplace(std::move(key), [owner=impl_.get(), fn=std::move(handler)](const std::any& input) {
+        struct Guard {
+            const void* previous = active_runtime;
+            ~Guard() { active_runtime = previous; }
+        } guard;
+        active_runtime = owner;
+        return fn(input);
+    });
+}
+bool Runtime::available(const std::string& port) const {
+    std::lock_guard<std::mutex> lock(impl_->activation);
+    return impl_->running && impl_->binding->available(port);
+}
+Result Runtime::call(const std::string& key, const std::any& request, std::any& reply,
+                     std::chrono::milliseconds timeout) {
+    if (active_runtime == impl_.get()) return {Code::would_deadlock, "RPC from own callback"};
+    if (timeout.count() <= 0 || timeout > std::chrono::hours(24))
+        return {Code::invalid_configuration, "invalid RPC timeout"};
+    {
+        std::lock_guard<std::mutex> lock(impl_->activation);
+        if (!impl_->running) return {Code::not_running, key};
+        ++impl_->calls;
+    }
+    struct Guard {
+        Impl& impl;
+        ~Guard() {
+            std::lock_guard<std::mutex> lock(impl.activation);
+            if (!--impl.calls) impl.idle.notify_all();
+        }
+    } guard{*impl_};
+    try { return impl_->binding->call(key, request, reply, timeout); }
+    catch (const std::exception& e) { return {Code::transport_error, e.what()}; }
+    catch (...) { return {Code::transport_error, "binding threw during RPC"}; }
+}
 Result Runtime::start() {
     if (active_runtime == impl_.get())
         return {Code::would_deadlock, "start from callback"};
@@ -308,18 +364,20 @@ Result Runtime::start() {
                 std::lock_guard<std::mutex> el(e->mutex);
                 e->writer = std::move(w);
             } else {
+                uint64_t source;
                 {
                     std::lock_guard<std::mutex> el(e->mutex);
+                    source = ++e->generation;
                     e->accepting = true;
                 }
                 std::weak_ptr<Endpoint> weak = e;
                 Event binding_event = e->event;
-                binding_event.report_receive_error = [weak](const std::string& detail) {
-                    if (auto p = weak.lock()) p->receive_error(detail);
+                binding_event.report_receive_error = [weak,source](const std::string& detail) {
+                    if (auto p = weak.lock()) p->receive_error(source,detail);
                 };
-                auto r = impl_->binding->reader(binding_event, [weak](Sample s, SampleInfo i) {
+                auto r = impl_->binding->reader(binding_event, [weak,source](Sample s, SampleInfo i) {
                     if (auto p = weak.lock())
-                        p->enqueue(std::move(s), i);
+                        p->enqueue(std::move(s), i, source);
                 });
                 if (!r)
                     throw std::runtime_error("null binding reader");
@@ -327,6 +385,7 @@ Result Runtime::start() {
                 e->reader = std::move(r);
             }
         }
+        impl_->binding->activate(impl_->handlers);
         {
             // A retained sample may trigger a callback immediately on launch. Its
             // request_stop must not be overwritten by the remaining activation.
@@ -341,10 +400,8 @@ Result Runtime::start() {
         }
         AMW_LOG_DEBUG("cm.lifecycle", "runtime activated, endpoints=" << impl_->endpoints.size());
         return {};
-    } catch (const std::exception &ex) {
-        impl_->running = false;
-        for (auto &e : impl_->endpoints)
-            e->request_stop();
+    } catch (...) {
+        request_stop();
         for (auto &e : impl_->endpoints) {
             e->wait();
             std::shared_ptr<Reader> r;
@@ -355,16 +412,22 @@ Result Runtime::start() {
                 w = std::move(e->writer);
             }
         }
+        impl_->shutdown();
         impl_->binding.reset();
-        AMW_LOG_ERROR("cm.lifecycle", "runtime start failed: " << ex.what());
-        const auto code = cancelled ? Code::not_running :
-            (dynamic_cast<const std::invalid_argument*>(&ex) ? Code::invalid_configuration : Code::transport_error);
-        return {code, ex.what()};
+        try { throw; }
+        catch (const std::invalid_argument &ex) { return {Code::invalid_configuration, ex.what()}; }
+        catch (const std::exception &ex) {
+            AMW_LOG_ERROR("cm.lifecycle", "runtime start failed: " << ex.what());
+            return {cancelled ? Code::not_running : Code::transport_error, ex.what()};
+        } catch (...) {
+            return {Code::transport_error, "non-standard exception during startup"};
+        }
     }
 }
 void Runtime::request_stop() {
     std::lock_guard<std::mutex> activation(impl_->activation);
     ++impl_->stop_epoch;
+    if (impl_->running) impl_->binding->cancel_calls();
     impl_->running = false;
     for (auto &e : impl_->endpoints)
         e->request_stop();
@@ -387,6 +450,7 @@ Result Runtime::stop() {
             w = std::move(e->writer);
         }
     }
+    impl_->shutdown();
     impl_->binding.reset();
     return {};
 }
@@ -409,8 +473,18 @@ int Runtime::matches(const std::string &key) const {
     }
     return endpoint ? endpoint->matches() : 0;
 }
+bool Runtime::subscription_ready(const std::string &key) const {
+    std::shared_ptr<Endpoint> endpoint;
+    {
+        std::lock_guard<std::mutex> guard(impl_->activation);
+        if (!impl_->running) return false;
+        for (const auto &e : impl_->endpoints)
+            if (e->event.key == key) { endpoint = e; break; }
+    }
+    return endpoint && endpoint->subscription_ready();
+}
 Result PublisherBase::submit(Sample s) {
-    return state_ ? state_->enqueue(std::move(s)) : Result{Code::not_running, "empty publisher"};
+    return state_ ? state_->enqueue(std::move(s), {}, state_->generation.load()) : Result{Code::not_running, "empty publisher"};
 }
 Metrics PublisherBase::metrics() const {
     return state_ ? state_->snapshot() : Metrics{};

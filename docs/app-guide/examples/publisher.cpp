@@ -14,6 +14,12 @@ int main(int argc, char** argv) {
         // Optional IPv4 interface at argv[3]; absent inherits the generated setting.
         if (argc > 3) network.interface_address = argv[3];
         amw_generated::producer app(argc > 1 ? argv[1] : "camera_front", network);
+#ifdef AMW_GUIDE_RPC
+        app.init_perception_health({true, 7});
+        app.handle_perception_check([](const amw_generated::demo_Health& input) {
+            return amw_generated::demo_Health{!input.healthy, input.code + 1};
+        });
+#endif
         auto started = app.runtime.start();
         if (!started) {
             std::cerr << "start: " << started.detail << '\n';

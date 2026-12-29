@@ -28,10 +28,12 @@ struct TestReader : Reader {
 struct TestBinding : NetworkBinding {
     std::shared_ptr<TestWriter> w = std::make_shared<TestWriter>();
     Receive callback;
+    std::function<void(const std::string&)> report;
     std::shared_ptr<Writer> writer(const Event &) override {
         return w;
     }
-    std::shared_ptr<Reader> reader(const Event &, Receive r) override {
+    std::shared_ptr<Reader> reader(const Event &e, Receive r) override {
+        report = e.report_receive_error;
         callback = std::move(r);
         return std::make_shared<TestReader>();
     }
@@ -132,6 +134,33 @@ int main(int argc, char** argv) {
     assert(rt.stop());
     assert(rt.start());
     assert(rt.stop());
+    // A reader retained by an in-flight matches() may outlive stop and even restart.
+    auto old = binding->callback;
+    auto old_error = binding->report;
+    assert(rt.start());
+    auto before = rt.metrics("in");
+    old(std::make_shared<int>(3), {});
+    old_error("stale");
+    assert(rt.metrics("in").received == before.received);
+    assert(rt.metrics("in").receive_failed == before.receive_failed);
+    binding->callback(std::make_shared<int>(4), {});
+    until([&]{ return rt.metrics("in").delivered == before.delivered+1; });
+    assert(rt.stop());
+    struct Fault : TestBinding {
+        bool first = true;
+        std::shared_ptr<Reader> reader(const Event& e, Receive cb) override {
+            if (first) { first = false; cb(std::make_shared<int>(7), {}); throw 42; }
+            return TestBinding::reader(e, std::move(cb));
+        }
+    };
+    auto fault = std::make_shared<Fault>();
+    Runtime retry([&]{return fault;});
+    retry.add_subscription(event("in"), [](Sample, SampleInfo){});
+    assert(retry.start().code == Code::transport_error);
+    assert(retry.metrics("in").queued_bytes == 0);
+    assert(retry.start());
+    assert(retry.stop());
+    assert(retry.metrics("in").delivered == 0);
     Runtime broken(
         []() -> std::shared_ptr<NetworkBinding> { throw std::runtime_error("injected startup failure"); });
     broken.add_publisher(event("out"));

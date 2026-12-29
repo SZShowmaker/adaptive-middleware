@@ -1,5 +1,7 @@
 # 用界面配置、生成和保存一个工程
 
+“服务模型”显示服务契约和部署实例，可开启 ara::com 兼容接口。先按本页配置输入输出，再按 [服务模型示例](ARA_COM.md) 校验并生成。
+
 工程栏显示当前通信组件和载荷模式。点击“Fast DDS · Binary · AMW1 · 1 MiB”或“Fast DDS · Typed”可直接进入“载荷模式”，选择载荷模式。只有 binary 显示单条消息上限，可选 AMW Binary V1、PCB1 兼容或 Raw。迁移与可靠命令策略见 [二进制接入](../app-guide/BINARY.md)。
 
 前提：按 [环境指南](START.md) 安装 Python 依赖，并配置所选组件的三平台 SDK。

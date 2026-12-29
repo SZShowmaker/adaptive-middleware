@@ -10,7 +10,7 @@
 
 ## 通信能力
 
-工程统一选择 Fast DDS 或 vSomeIP。公共 CM 的队列、线程、启停、Result 和指标与绑定分离；当前是静态发布订阅，无 Method/Field、动态服务选择或完整 ara::com 接口。
+工程统一选择 Fast DDS 或 vSomeIP。公共 CM 的队列、线程、启停、Result 和指标与绑定分离；工程静态指定服务来源。vSomeIP 另支持同步 Method、Field 和已配置端口的可用性查询。无动态服务选择或完整 ara::com 接口。
 
 - **Fast DDS 默认 binary**。CM 使用固定 BytesV1，每个 App 独立编译。缺省 codec 兼容 Raw。GUI 新建工程明确选择 amw1，另可选择 pcb1。两种编码均生成 apps.hpp 字节接口及 objects.hpp 结构体接口。
 - binary 默认载荷上限 1MiB，允许 1 字节至 16 MiB；队列按容器及 capacity 计费。仅 XCDR1，支持 UDP/普通 SHM，不支持 Data-sharing 或强制类型验证；Reliable 端点要求 `overflow=reject`。
@@ -19,7 +19,15 @@
 - typed/vSomeIP 的 `types.hpp` 集中生成无版本公开别名，嵌套字段和 App 签名使用别名；一个类型 ID 在工程中只允许一个版本。配置、内部定义和线上身份保留版本，别名不是兼容性保证。
 - Fast DDS 两种模式都不交付 AMW log/time/XML/TinyXML-2。vSomeIP 和独立基础模块构建仍保留这些功能。
 
-`start()` 首次尝试冻结端点配置，必须预先注册所有输入回调。注册操作完整加锁；setup 期间的软停会取消启动；request_stop 后必须完成 stop 才能重新启动。配置参数错误返回 invalid_configuration，接收失败通过 receive_failed/last_error 诊断，不引入 Fast DDS 日志依赖。每个通信端点有自己的有界队列与工作线程；`stop()` 丢弃排队消息并等待在途任务，回调内只能请求停止。发送成功不是业务 ACK；ACK、重试、去重、会话、配置重放与租约由应用实现。详细规则见 [运行手册](docs/app-guide/RUNTIME.md)。
+`start()` 首次尝试冻结端点配置，必须预先注册所有输入回调。注册操作完整加锁；setup 期间的软停会取消启动；request_stop 后必须完成 stop 才能重新启动。配置参数错误返回 invalid_configuration，接收失败通过 receive_failed/last_error 诊断，不引入 Fast DDS 日志依赖。每个通信端点有自己的有界队列与工作线程；`stop()` 丢弃排队消息并等待在途任务，回调内只能请求停止。发送成功不是业务 ACK；ACK、重试、去重、会话、配置重放与租约由应用实现。端点线程由生命周期控制线程回收。旧 Reader 的回调按启动代次隔离。详细规则见 [运行手册](docs/app-guide/RUNTIME.md)。
+
+### 服务级接口
+
+工作台“服务模型”和 `project.ara_com` 共用 [服务模型与示例](docs/project-guide/ARA_COM.md)。默认保持 App API，启用时另生成服务级 Proxy、Skeleton、部分 Core 头文件及 `metadata/service-model.json`。服务声明与数字部署分离，入口为 service_model.py、ara_generate.py 和 templates/ara_runtime.h。typed、AMW1、PCB1 和 vSomeIP 支持 Event，后者另有异步 Method 与带通知的 Field。端口映射静态，订阅为会话内逻辑订阅。同进程 AMW Fast DDS 通过 Runtime::subscription_ready 检查具体 Reader 与 Writer 双向匹配，外部 Writer 仅查本地匹配。vSomeIP 同一本地应用名只并行支持一个端口会话。完整边界见 [兼容接口手册](docs/app-guide/ARA_COM.md) 与 [规范差距](docs/development/CM_GAP_ASSESSMENT.md)。
+
+### SOME/IP 服务与恢复
+
+[配置示例](docs/project-guide/SOMEIP.md#method-与-field) 和 [应用调用](docs/app-guide/SOMEIP.md#服务发现和同步调用)覆盖生成、注册及错误边界。方法声明在部署的服务配置中，每个端口仍需 Event 或 Field 通知。Method 同步返回，Field 必须有初值和 Getter，Setter 可选。每 Runtime 一个服务端串行工作线程，客户端在途调用和服务端排队请求上限各 64。SD 可用性与订阅 ACK 分开。服务端逻辑和请求关联见 src/someip_rpc.hpp。读写使用 someip-be-v1，第三方 AP 平台待验证。
 
 ## 代码与文档入口
 
@@ -36,7 +44,7 @@
 
 工程栏显示绑定、接口模式和 binary 消息上限，可直接进入配置。新工程采用 Fast DDS binary，仅沿用 transport，使用空的 state 默认策略。QoS 表单默认展示常用参数，可搜索、查看全部或仅看自定义。表单按参数目录锁定 binary 固定值，按端点策略和可靠性提示冲突，用户可预览并修正，应用前可取消。typed 隐藏字节上限。
 
-草稿以不可变 .revisions 快照和 project.cm.json 原子入口保存，允许未完成配置重新进入 GUI；生成仍执行完整校验。四个示例 ID 独立，模型拒绝无部署 App、Windows 保留工程名及非有限 JSON 数值。dependencies.lock.json 是 CMake/Python/交付版本源；schema 公共 definitions 单点维护，UI 使用 catalogue 的默认值和映射。
+草稿以不可变 .revisions 快照和 project.cm.json 原子入口保存，允许未完成配置重新进入 GUI；生成仍执行完整校验。各示例工程 ID 独立，模型拒绝无部署 App、Windows 保留工程名及非有限 JSON 数值。dependencies.lock.json 是 CMake/Python/交付版本源；schema 公共 definitions 单点维护，UI 使用 catalogue 的默认值和映射。
 
 文档按当前产品组织，不保留旧方案、开发过程或重复的阶段性结论。操作指南写明工作目录、前提、产物、错误处理和下一步；随包手册不能依赖仓库外页面才能完成接入。
 
@@ -48,7 +56,7 @@
 
 公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。binary 目录精简验证包含受控包重新生成、手改拒绝和模式切换；native 三种模式手册编译、binary 隔离网络收发与订阅重启通过。端点代码和有效 QoS/路由与精简前保持一致，Windows/ARM/板端未因此重验。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
 
-工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。当前公开版通过外部 SDK 配置运行的结果为 72 项 Python、binary/typed/vSomeIP/QoS 四组 CTest（6/6、6/6、7/7、1/1）及三模式随包手册构建通过。Linux Chromium 的 10 个脚本覆盖工作台导航、保存与撤销、类型导入、通信策略和生成交付。Windows Chrome 访问 WSL 服务的检查仅覆盖界面操作，未重测 Windows 原生运行库、ARM/板端或跨机通信。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
+工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。公开版通过外部 SDK 配置运行 Python 测试、六组 CTest 和五套随包手册示例构建，范围见[验证记录](docs/reference/SUPPORT.md)。Linux Chromium 的 10 个脚本覆盖工作台导航、保存与撤销、类型导入、通信策略和生成交付。Windows Chrome 访问 WSL 服务的检查仅覆盖界面操作，未重测 Windows 原生运行库、ARM/板端或跨机通信。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
 
 ## 通信监控
 

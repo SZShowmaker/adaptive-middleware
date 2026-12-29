@@ -10,6 +10,8 @@
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.hpp>
 #include <fastdds/utils/IPLocator.hpp>
+#include <algorithm>
+#include <map>
 #include <mutex>
 #include <stdexcept>
 namespace amw::cm::fastdds {
@@ -52,6 +54,7 @@ class NativeReader : public Reader, public dds::DataReaderListener {
         dds::SubscriptionMatchedStatus s;
         return value->get_subscription_matched_status(s) == dds::RETCODE_OK ? s.current_count : 0;
     }
+    bool ready() const override;
     void on_data_available(dds::DataReader *reader) override {
         void* data = nullptr;
         try {
@@ -80,8 +83,22 @@ class NativeReader : public Reader, public dds::DataReaderListener {
         if (data) type.support->delete_data(data);
     }
 };
+// A Reader can discover a Writer before that Writer knows where to send.
+// Register participants before creating endpoints so a Writer being created
+// cannot be mistaken for a remote one. Never call DDS while holding this lock.
+struct LocalWriters {
+    std::mutex mutex;
+    using Writers = std::map<dds::InstanceHandle_t, std::weak_ptr<NativeWriter>>;
+    std::map<rtps::GuidPrefix_t, Writers> participants;
+
+    static std::shared_ptr<LocalWriters> instance() {
+        static auto registry = std::make_shared<LocalWriters>();
+        return registry;
+    }
+};
 class Binding : public NetworkBinding, public std::enable_shared_from_this<Binding> {
   public:
+    std::shared_ptr<LocalWriters> local = LocalWriters::instance();
     dds::DomainParticipant *participant{};
     dds::Publisher *pub{};
     dds::Subscriber *sub{};
@@ -119,6 +136,11 @@ class Binding : public NetworkBinding, public std::enable_shared_from_this<Bindi
                 dds::DomainParticipantFactory::get_instance()->create_participant(config.domain, qos);
             if (!participant)
                 throw std::runtime_error("DDS participant creation failed");
+            {
+                const auto prefix = participant->guid().guidPrefix;
+                std::lock_guard<std::mutex> lock(local->mutex);
+                local->participants.try_emplace(prefix);
+            }
             for (auto &entry : types)
                 if (entry.second.support.register_type(participant) != dds::RETCODE_OK)
                     throw std::runtime_error("DDS type registration failed: " + entry.first);
@@ -136,9 +158,12 @@ class Binding : public NetworkBinding, public std::enable_shared_from_this<Bindi
     }
     void cleanup() {
         if (participant) {
+            const auto prefix = participant->guid().guidPrefix;
             participant->delete_contained_entities();
             dds::DomainParticipantFactory::get_instance()->delete_participant(participant);
             participant = nullptr;
+            std::lock_guard<std::mutex> lock(local->mutex);
+            local->participants.erase(prefix);
         }
     }
     dds::Topic *topic(const Event &e) {
@@ -179,6 +204,9 @@ class Binding : public NetworkBinding, public std::enable_shared_from_this<Bindi
         w->value = pub->create_datawriter(topic(e), q);
         if (!w->value)
             throw std::runtime_error("DDS writer creation failed: " + e.key + " (check QoS and target resources)");
+        const auto handle = w->value->get_instance_handle();
+        std::lock_guard<std::mutex> guard(local->mutex);
+        local->participants.at(rtps::iHandle2GUID(handle).guidPrefix)[handle] = w;
         return w;
     }
     std::shared_ptr<Reader> reader(const Event &e, Receive receive) override {
@@ -197,6 +225,30 @@ class Binding : public NetworkBinding, public std::enable_shared_from_this<Bindi
         return r;
     }
 };
+bool NativeReader::ready() const {
+    std::vector<dds::InstanceHandle_t> publications;
+    if (value->get_matched_publications(publications) != dds::RETCODE_OK)
+        return false;
+    const auto self = value->get_instance_handle();
+    auto &local = *owner->local;
+    for (const auto &id : publications) {
+        std::shared_ptr<NativeWriter> writer;
+        {
+            std::lock_guard<std::mutex> lock(local.mutex);
+            auto participant = local.participants.find(rtps::iHandle2GUID(id).guidPrefix);
+            // Remote writers expose only the local Reader's discovery state.
+            if (participant == local.participants.end()) return true;
+            auto it = participant->second.find(id);
+            if (it != participant->second.end()) writer = it->second.lock();
+        }
+        if (!writer) continue;
+        std::vector<dds::InstanceHandle_t> subscriptions;
+        if (writer->value->get_matched_subscriptions(subscriptions) == dds::RETCODE_OK &&
+            std::find(subscriptions.begin(), subscriptions.end(), self) != subscriptions.end())
+            return true;
+    }
+    return false;
+}
 NativeWriter::~NativeWriter() {
     if (value)
         owner->pub->delete_datawriter(value);

@@ -2,7 +2,7 @@
 from .jsonutil import dumps
 import json
 from .model import public_typename,PRIMITIVES,routes
-from .someip import configuration,max_size
+from .someip import configuration,max_size,methods
 
 def codec(d,expr,encode,stream='s',depth=0):
     if isinstance(d,str):return [f'{stream}.scalar<{PRIMITIVES[d][0]}>({expr});' if encode else f'{expr}={stream}.scalar<{PRIMITIVES[d][0]}>();']
@@ -38,8 +38,12 @@ def glue(model,root):
         if types[k]['kind']!='struct':continue
         n=public_typename({'ref':k[0],'version':k[1]});tid=k[0]+'@'+k[1]
         code.append(f'r[{dumps(tid)}]={{[](const void* p,size_t limit){{const auto& v=*static_cast<const {n}*>(p);if(!valid(v))throw std::invalid_argument("invalid sample");sw::Encoder s(limit);encode(s,v);return s.data;}},[](const uint8_t* data,size_t size)->amw::cm::Sample{{sw::Decoder s(data,size);auto v=std::make_shared<{n}>();decode(s,*v);s.finish();if(!valid(*v))throw std::invalid_argument("invalid sample");return v;}}}};')
+        code.append(f'{{auto& c=r.at({dumps(tid)});c.pack=[enc=c.encode](const std::any& v,size_t limit){{return enc(&std::any_cast<const {n}&>(v),limit);}};c.unpack=[dec=c.decode](const uint8_t* data,size_t size)->std::any{{return *std::static_pointer_cast<const {n}>(dec(data,size));}};}}')
     code.append('return r;}')
-    code.append('amw::cm::BindingFactory binding(const std::string& instance,amw::cm::NetworkOptions network){return [instance,network]{amw::cm::someip::Config c;')
+    ara=model['bundle']['project'].get('ara_com')
+    parameter=',std::string amw_port' if ara else ''
+    capture=',amw_port' if ara else ''
+    code.append('amw::cm::BindingFactory binding(const std::string& instance,amw::cm::NetworkOptions network'+parameter+'){return [instance,network'+capture+']{amw::cm::someip::Config c;')
     configs={};contract={}
     for idx,(iid,i) in enumerate(model['instances'].items()):
         code.append(('if' if idx==0 else 'else if')+'(instance=='+dumps(iid)+'){')
@@ -56,10 +60,52 @@ def glue(model,root):
         code.append(f'c.max_payload_bytes={model["someip"]["max_payload_bytes"]};c.startup_timeout_ms={model["someip"]["startup_timeout_ms"]};')
         for r in routes(model,iid):
             q=r['someip'];typ=r['event']['type']
-            code.append('c.routes.push_back({'+','.join([dumps(r['key']),dumps(typ['ref']+'@'+typ['version']),str(q['service_id']),str(q['instance_id']),str(q['event_id']),str(q['eventgroup_id']),str(q['major']),str(q['minor']),str(r['direction']=='provides').lower(),str(q['transport']=='tcp').lower(),str(q['cycle_ms'])])+'});')
+            if ara:code.append('if(amw_port.empty() || amw_port=='+dumps(r['port'])+')')
+            code.append('c.routes.push_back({'+','.join([dumps(r['key']),dumps(typ['ref']+'@'+typ['version']),str(q['service_id']),str(q['instance_id']),str(q['event_id']),str(q['eventgroup_id']),str(q['major']),str(q['minor']),str(r['direction']=='provides').lower(),str(q['transport']=='tcp').lower(),str(q['cycle_ms']),str(q.get('getter_id',0)),str(q.get('setter_id',0))])+'});')
 
+        code.append(f'c.rpc_queue_bytes={model["someip"]["endpoint_queue_bytes"]};')
+        for method in methods(model,iid):
+            args=[dumps(method['endpoint'])]
+            args.extend(dumps(method[k]['ref']+'@'+method[k]['version']) for k in ('request','response'))
+            args.extend(str(method[k]) for k in ('service_id','instance_id','method_id','major'))
+            args.extend([dumps(method['direction']=='provides'),dumps(method['transport']=='tcp')])
+            if ara:code.append('if(amw_port.empty() || amw_port=='+dumps(method['endpoint'].split('.')[0])+')')
+            code.append('c.methods.push_back({'+','.join(args)+'});')
         code.append('}')
     code += [('else ' if model['instances'] else '')+'throw std::invalid_argument("unknown SOME/IP instance");','return amw::cm::someip::create(std::move(c),registry(),network);};}']
     write(root/'metadata/someip.effective.json',dumps(model['someip'],indent=2)+'\n')
-    write(root/'metadata/someip-contract.json',dumps({'profile':'someip-be-v1','byte_order':'big','alignment':1,'enum_bytes':4,'struct_length_bytes':0,'sequence_length_bytes':4,'sequence_length_unit':'bytes','string_length_bytes':4,'string_encoding':'UTF-8 BOM + NUL','struct_field_order':'JSON fields array order','types':model['bundle']['types'],'instances':contract},ensure_ascii=False,indent=2)+'\n')
+    write(root/'metadata/someip-contract.json',dumps({'profile':'someip-be-v1','byte_order':'big','alignment':1,'enum_bytes':4,'struct_length_bytes':0,'sequence_length_bytes':4,'sequence_length_unit':'bytes','string_length_bytes':4,'string_encoding':'UTF-8 BOM + NUL','struct_field_order':'JSON fields array order','types':model['bundle']['types'],'instances':contract,'methods':{iid:list(methods(model,iid)) for iid in model['instances']}},ensure_ascii=False,indent=2)+'\n')
     return code
+
+def rpc_api(model,port,provider):
+    service=model['someip']['services'][port['interface']['ref']]
+    prefix=port['id']
+    def typename(ref):return '::amw_generated::'+public_typename(ref)
+    def invoke(name,key,request,response):
+        param=f'const {request}& input,' if request else ''
+        arg='input' if request else 'std::any{}'
+        return (f'amw::cm::Result {name}({param}{response}& output,std::chrono::milliseconds timeout){{'
+                f'std::any reply;auto result=runtime.call("{key}",{arg},reply,timeout);'
+                f'if(result)output=std::any_cast<{response}>(std::move(reply));return result;}}')
+    for name,m in service.get('methods',{}).items():
+        key=prefix+'.'+name
+        request,response=typename(m['request']),typename(m['response'])
+        if provider:
+            yield (f'void handle_{prefix}_{name}(std::function<{response}(const {request}&)> fn){{'
+                   f'if(!fn)throw std::invalid_argument("empty method handler");'
+                   f'runtime.set_handler("{key}",[fn=std::move(fn)](const std::any& x)->std::any{{'
+                   f'return fn(std::any_cast<const {request}&>(x));}});}}')
+        else:yield invoke('call_'+prefix+'_'+name,key,request,response)
+    for event in model['services'][port['interface']['ref']]['events']:
+        if not provider and event['id'] not in port['events']:continue
+        cfg=service['events'][str(event['id'])]
+        if 'getter_id' not in cfg:continue
+        key=prefix+'.'+event['name']
+        member=prefix+'_'+event['name']
+        value=typename(event['type'])
+        if provider:
+            yield (f'void init_{member}({value} value){{runtime.set_handler("{key}.init",'
+                   f'[v=std::move(value)](const std::any&)->std::any{{return v;}});}}')
+        else:
+            yield invoke('get_'+member,key+'.get',None,value)
+            if 'setter_id' in cfg:yield invoke('set_'+member,key+'.set',value,value)

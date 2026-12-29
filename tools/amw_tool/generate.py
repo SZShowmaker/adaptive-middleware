@@ -44,7 +44,7 @@ def write(path,text):path.parent.mkdir(parents=True,exist_ok=True);path.write_te
 # A version-maintained handbook, copied byte-for-byte for every project.
 GUIDE_FILES = (
     'README.md', 'INTEGRATION.md', 'API.md', 'BINARY.md', 'LOGGING.md', 'QOS.md', 'SOMEIP.md',
-    'RUNTIME.md', 'TROUBLESHOOTING.md',
+    'RUNTIME.md', 'TROUBLESHOOTING.md', 'ARA_COM.md', 'examples/ara.cpp',
     'examples/logging.cpp', 'examples/logging.xml',
     'examples/CMakeLists.txt', 'examples/publisher.cpp', 'examples/subscriber.cpp', 'examples/binary.cpp',
 )
@@ -108,6 +108,12 @@ def emit_qos_metadata(model, root):
     write(root/'metadata/qos.effective.json',dumps({'version':qos.VERSION,'instances':effective,'warnings':model.get('warnings',[])},ensure_ascii=False,indent=2)+'\n')
 
 def emit(model,root):
+    _emit_apps(model,root)
+    if model['bundle']['project'].get('ara_com'):
+        from .ara_generate import emit as emit_ara
+        emit_ara(model,root)
+
+def _emit_apps(model,root):
     from .fastdds import binary
     if binary(model['bundle']['deployment']):
         from .binary_generate import emit as emit_binary
@@ -161,27 +167,35 @@ def emit(model,root):
         glue.append('c=amw::cm::apply_network_options(std::move(c),network);return amw::cm::fastdds::create(c,registry(),::amw_generated_qos::make(instance));};}')
     header=['#pragma once','#include "types.hpp"','#include <amw/cm/cm.hpp>','namespace amw_generated {']
     header.append(f'inline constexpr uint32_t domain_id = {transport["domain"]};')
+    ara=model['bundle']['project'].get('ara_com')
+    selector=', std::string amw_port = {}' if ara else ''
+    argument=', std::string amw_port' if ara else ''
+    forward=',amw_port' if ara and is_someip else ''
     for aid,app in model['apps'].items():
-        header.append(f'class {aid} {{ public: explicit {aid}(const std::string& instance, amw::cm::NetworkOptions network = {{}}); amw::cm::Runtime runtime;')
-        glue.append(f'{aid}::{aid}(const std::string& instance, amw::cm::NetworkOptions network):runtime(binding(instance,std::move(network))) {{')
+        header.append(f'class {aid} {{ public: explicit {aid}(const std::string& instance, amw::cm::NetworkOptions network = {{}}{selector}); amw::cm::Runtime runtime;')
+        glue.append(f'{aid}::{aid}(const std::string& instance, amw::cm::NetworkOptions network{argument}):runtime(binding(instance,std::move(network){forward})) {{')
         instance_ids=[iid for iid,i in model['instances'].items() if i['app']==aid]
         if not instance_ids:raise ModelError('each demo app needs at least one deployment instance')
         for idx,iid in enumerate(instance_ids):
             glue.append(('if' if idx==0 else 'else if')+f'(instance=={dumps(iid)}){{')
             for route in routes(model,iid):
                 e=route['event'];n=typename(e['type']);field=route['key'].replace('.','_');policy=route['policy']
+                if ara:glue.append('if(amw_port.empty() || amw_port=='+dumps(route['port'])+')')
                 glue.append('{amw::cm::Event e;')
                 for key,val in [('key',route['key']),('topic',route.get('topic','')),('type_id',e['type']['ref']+'@'+e['type']['version'])]:glue.append(f'e.{key}={dumps(val)};')
                 for key in (['queue_samples','queue_bytes'] if is_someip else ['queue_samples','queue_bytes','history_depth','max_blocking_ms']):glue.append(f'e.policy.{key}={policy[key]};')
                 for key,value in [('discard_oldest',policy['overflow']=='discard_oldest')]+([] if is_someip else [('reliable',route['qos']['reliability.kind']=='reliable'),('transient_local',route['qos']['durability.kind']=='transient_local')]):glue.append(f'e.policy.{key}={str(value).lower()};')
                 glue.append(f'e.validate=[](const void* p){{return valid(*static_cast<const {n}*>(p));}};e.size=[](const void* p){{return bytes(*static_cast<const {n}*>(p));}};')
-                if route['direction']=='provides':glue.append(f'{field}=amw::cm::Publisher<{n}>(runtime.add_publisher(e));')
+                if route['direction']=='provides':glue.append(f'this->{field}=amw::cm::Publisher<{n}>(runtime.add_publisher(e));')
                 else:glue.append(f'runtime.expect_subscription(e.key);{field}_event_=std::move(e);')
                 glue.append('}')
             glue.append('}')
         glue.append('else throw std::invalid_argument("instance does not belong to app");}')
         for direction in ['provides','requires']:
             for port in app[direction]:
+                if is_someip:
+                    from .someip_generate import rpc_api
+                    header.extend(rpc_api(model,port,direction=='provides'))
                 for e in model['services'][port['interface']['ref']]['events']:
                     if direction=='requires' and e['id'] not in port['events']:continue
                     field=port['id']+'_'+e['name'];n='::amw_generated::'+public_typename(e['type'])

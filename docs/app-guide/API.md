@@ -1,5 +1,7 @@
 # CM 接口介绍与调用规则
 
+本章介绍默认 App 接口。若包中有 `metadata/service-model.json`，也可以使用 [服务级 Proxy 和 Skeleton](ARA_COM.md)。
+
 Fast DDS binary 的字节接口使用 BinaryPublisher / Bytes，AMW1 和 PCB1 还提供 objects.hpp，类型库不是内存布局定义；请先读 [二进制接口](BINARY.md)。本章的 DTO/字段示例只适用于显式 typed 模式和 vSomeIP，公共 Runtime 生命周期/队列/统计仍通用。
 
 本页公共接口由 Fast DDS 和 vSomeIP 两种后端共用。DDS 特有字段与实体说明不映射为 SOME/IP QoS；后者的 `SampleInfo`、matches、网络参数及路由宿主要求见 [SOMEIP.md](SOMEIP.md)。

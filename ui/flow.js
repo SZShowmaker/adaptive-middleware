@@ -62,7 +62,7 @@ function renderConnections(){
  if(selected){
   detail.append(el('strong',`${selected.from.app}.${selected.from.provided} → ${selected.to.app}.${selected.to.required}`));
   const target=apps.find(a=>a.id===selected.to.app)?.requires.find(p=>p.id===selected.to.required);
-  const messages=target?(service(target.interface)?.events||[]).filter(e=>target.events.includes(e.id)):[];
+  const messages=target?(notifications(service(target.interface))).filter(e=>target.events.includes(e.id)):[];
   detail.append(el('p',messages.length?messages.map(e=>e.name+' · '+e.type.ref+' @'+e.type.version).join('；'):'输入端口或消息定义缺失，请校验模型','muted'));
   const remove=el('button','移除连接');remove.id='removeConnection';
   remove.onclick=()=>change(()=>{

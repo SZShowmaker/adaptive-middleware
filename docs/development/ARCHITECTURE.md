@@ -37,9 +37,15 @@ typed/vSomeIP 的 `types.hpp` 集中定义版本化类型和无版本公开别�
 
 ## 3. 类型、服务、App 与实例
 
-类型定义完整消息；服务组织 Event；App 定义提供和订阅的逻辑端口；部署实例确定本次运行身份以及具体输入来源。两个实例可以使用同一类型，但路由并不因此合并。
+类型定义完整消息；服务组织 Event，SOME/IP 可附加同步方法并把事件声明为 Field 通知；App 定义提供和订阅的逻辑端口；部署实例确定本次运行身份以及具体输入来源。两个实例可以使用同一类型，但路由并不因此合并。
 
 DDS Topic 映射为 `amw/v1/<service>/<version>/<instance>/<event-id>`，其中 instance 是部署 `provides` 指定的服务实例名。实际端点键与线上标识以 `metadata/routes.json` 为准。SOME/IP 使用显式服务、实例、Event 和 Eventgroup 数字标识，见 [配置指南](../project-guide/SOMEIP.md)。
+
+### 可选服务接口
+
+[service_model.py](../../tools/amw_tool/service_model.py) 将接口声明和部署信息投影到既有校验及路由逻辑。源快照保留分离的契约。每个需求端口静态指向一个提供端口，逻辑实例名与协议数字标识分别保存。[ara_generate.py](../../tools/amw_tool/ara_generate.py) 生成实例解析表和按端口构造的 App 适配器。[兼容层](../../tools/amw_tool/templates/ara_runtime.h) 管理服务会话和通知，复用 Runtime 与 NetworkBinding。绑定的 Topic、载荷、SD 与 QoS 不因开关而改变。
+
+同一需求端口的查找和 Proxy 共用弱引用索引的会话。每个 Proxy 单独缓存样本并跟踪借出计数，退订清空待取队列，旧样本释放后才归还配额。提供端按进程内逻辑实例名防重复。线程、缓存和多端口限制见 [兼容接口手册](../app-guide/ARA_COM.md)。
 
 ## 4. 生命周期与资源
 
@@ -47,7 +53,15 @@ DDS Topic 映射为 `amw/v1/<service>/<version>/<instance>/<event-id>`，其中 
 
 所有输入回调须在首次 start 前注册，首次启动尝试后配置冻结。setup 阶段软停会取消启动；软停后须完成 stop 才能重启。停止拒绝新样本、丢弃排队内容、等待执行中的任务并释放端点。应用回调内只请求停止，由外部拥有者完成 stop 和销毁。匹配查询保留端点引用后释放 CM 锁再进入绑定，避免反向加锁。
 
+服务发现使用端点匹配数。事件订阅状态另查 Reader 的 ready()。Fast DDS 绑定在创建端点之前登记 Participant 前缀，按 Writer 句柄保存弱引用，销毁 Participant 时清理。查询在登记表锁外比对双向匹配列表中的端点句柄，避免把同一 Topic 上其他 Reader 的匹配当成当前 Reader 已就绪。外部 Writer 只能查本地发现状态，公共 CM 不接触 DDS 实体。
+
 本地队列接纳、绑定写入、远端接收、业务处理是不同阶段。ACK、去重、会话隔离、重试、配置重放和租约由应用负责。详细语义以 [运行手册](../app-guide/RUNTIME.md) 为唯一操作参考。
+
+### SOME/IP 服务调用
+
+生成器按现有端口绑定方法。类型化包装经 Runtime 转发到 NetworkBinding，SDK 报文与请求关联保留在 [someip_rpc.hpp](../../src/someip_rpc.hpp)。先安装 Reader 和服务处理函数，再激活 SDK。首次订阅可收到 Field 缓存初值。输入端口的服务可用状态来自 SD，订阅匹配单独统计。
+
+客户端按 Request ID 和操作关联回复，暂停服务时唤醒等待者。服务端使用有界队列和每个 Runtime 一个串行工作线程。Field 更新与通知串行化。停止时先取消等待，再等待活动调用和处理函数退出，最后关闭绑定。Reader 注册时绑定启动代次，入队和诊断均检查代次，避免重启前滞留的绑定回调影响新端点。
 
 ## 5. 配置到绑定
 

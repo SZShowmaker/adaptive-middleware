@@ -135,14 +135,18 @@ def validate(bundle):
     # An editor bundle contains three separately persisted source models.
     object_(bundle,['types','project','deployment'])
     library,project,dep=(bundle[k] for k in ('types','project','deployment'))
-    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip','fastdds'])
+    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections'],['ara_com']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip','fastdds'])
     for obj in (library,project,dep):
         if type(obj['format_version']) is not int or obj['format_version']!=1:fail('format_version','only version 1 supported')
     project_name(project['project_id'])
     if dep['binding']=='vsomeip':
         from . import someip
-        bundle=someip.normalize(bundle)
-        library,project,dep=(bundle[k] for k in ('types','project','deployment'))
+        original_bundle=someip.normalize(bundle)
+    else:
+        original_bundle=copy.deepcopy(bundle)
+    from .service_model import project_bindings
+    bundle=project_bindings(original_bundle)
+    library,project,dep=(bundle[k] for k in ('types','project','deployment'))
     types,order=validate_types(library)
     services=unique(project['service_interfaces'],'id','services')
     for sid,s in services.items():
@@ -177,10 +181,19 @@ def validate(bundle):
                 if direction=='requires':
                     ids={e['id'] for e in services[ref['ref']]['events']}
                     if not isinstance(port['events'],list) or not port['events'] or any(type(x)!=int for x in port['events']) or len(set(port['events']))!=len(port['events']) or not set(port['events'])<=ids:fail(aid,'invalid subscribed events')
+                sip=dep['someip']['services'][ref['ref']] if dep['binding']=='vsomeip' else {}
+                for method in sip.get('methods',{}):
+                    symbol=('handle_' if direction=='provides' else 'call_')+port['id']+'_'+method
+                    if symbol in members:fail(aid,'generated C++ member collision: '+symbol)
+                    members.add(symbol)
                 for event in services[ref['ref']]['events']:
                     if direction=='requires' and event['id'] not in port['events']:continue
                     field=port['id']+'_'+event['name']
                     symbols=[field] if direction=='provides' else ['on_'+field,field+'_event_']
+                    settings=sip.get('events',{}).get(str(event['id']),{})
+                    if 'getter_id' in settings:
+                        symbols.append(('init_' if direction=='provides' else 'get_')+field)
+                        if direction=='requires' and 'setter_id' in settings:symbols.append('set_'+field)
                     for symbol in symbols:
                         if symbol in members:fail(aid,'generated C++ member collision: '+symbol)
                         members.add(symbol)
@@ -234,7 +247,7 @@ def validate(bundle):
             if target['provided'] not in source['provides']:fail(iid,'unknown provided port')
             expected={'from':{'app':source['app'],'provided':target['provided']},'to':{'app':i['app'],'required':port}}
             if expected not in project['connections']:fail(iid,'deployment violates logical connection')
-    result={'bundle':copy.deepcopy(bundle),'types':types,'order':order,'services':services,'apps':apps,'instances':instances,'policies':policies}
+    result={'bundle':bundle,'types':types,'order':order,'services':services,'apps':apps,'instances':instances,'policies':policies}
     for iid,instance in instances.items():
         allowed={e['key'] for e in routes(result,iid)}
         if set(instance.get('event_policies',{}))-allowed:fail(iid,'unknown event policy override key')
@@ -244,7 +257,9 @@ def validate(bundle):
         if dep.get('qos') or any(i.get('qos') for i in instances.values()):fail('qos','DDS QoS is only available with fastdds')
         for pid,p in policies.items():
             if set(p)-{'queue_samples','queue_bytes','overflow'}:fail(pid,'SOME/IP policies accept only CM queue settings; configure transport per output')
-        return someip.validate(result,fail)
+        someip.validate(result,fail)
+        result["bundle"]=original_bundle
+        return result
     result['qos']={iid:qos.instance_values(dep,i) for iid,i in instances.items()}
     for iid,groups in result['qos'].items():
         for scope,values in groups.items():qos.check_values(scope,values,iid+'.qos.'+scope,fail)
@@ -277,6 +292,7 @@ def validate(bundle):
                 if matched is False:
                     fail(iid+'.'+e['key'],'publisher/subscriber partitions do not match')
                 if matched is None:result['warnings'].append(iid+'.'+e['key']+': partition patterns require runtime DDS matching verification')
+    result["bundle"]=original_bundle
     return result
 
 def routes(model,iid):

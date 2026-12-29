@@ -11,6 +11,9 @@ def emit(model, root):
     codec.emit(model, root, settings(dep))
     limit = settings(dep)['max_payload_bytes']
     profile = settings(dep).get('codec','raw')
+    ara=model['bundle']['project'].get('ara_com')
+    argument=', std::string amw_port' if ara else ''
+    selector=argument+' = {}' if ara else ''
     header = ['#pragma once', '#include <amw/cm/bytes.hpp>', '#include <stdexcept>',
               'namespace amw_generated {', f'inline constexpr uint32_t domain_id = {transport["domain"]};',
               f'inline constexpr size_t max_payload_bytes = {limit};']
@@ -31,12 +34,13 @@ def emit(model, root):
                 'c=amw::cm::apply_network_options(std::move(c),network);',
                 f'return amw::cm::fastdds::create(c,amw::cm::fastdds::binary_registry({limit}),amw_generated_qos_{aid}::make(instance));',
                 '}; } }',
-                f'{aid}::{aid}(const std::string& instance, amw::cm::NetworkOptions network):runtime(binding(instance,std::move(network))) {{']
-        header.append(f'class {aid} {{ public: explicit {aid}(const std::string& instance, amw::cm::NetworkOptions network = {{}}); amw::cm::Runtime runtime;')
+                f'{aid}::{aid}(const std::string& instance, amw::cm::NetworkOptions network{argument}):runtime(binding(instance,std::move(network))) {{']
+        header.append(f'class {aid} {{ public: explicit {aid}(const std::string& instance, amw::cm::NetworkOptions network = {{}}{selector}); amw::cm::Runtime runtime;')
         for index, iid in enumerate(instances):
             code.append(('if' if index==0 else 'else if')+f'(instance=={dumps(iid)}){{')
             for route in routes(model,iid):
                 field=route['key'].replace('.','_'); policy=route['policy']
+                if ara:code.append('if(amw_port.empty() || amw_port=='+dumps(route['port'])+')')
                 code.extend(['{ amw::cm::Event e;', f'e.key={dumps(route["key"])};',
                              f'e.topic={dumps(route["topic"])};', f'amw::cm::configure_binary_event(e,{limit});'])
                 for key in ('queue_samples','queue_bytes','history_depth','max_blocking_ms'):
@@ -44,7 +48,7 @@ def emit(model, root):
                 code.append(f'e.policy.discard_oldest={str(policy["overflow"]=="discard_oldest").lower()};')
                 code.append(f'e.policy.reliable={str(route["qos"]["reliability.kind"]=="reliable").lower()};')
                 code.append(f'e.policy.transient_local={str(route["qos"]["durability.kind"]=="transient_local").lower()};')
-                if route['direction']=='provides': code.append(f'{field}=amw::cm::BinaryPublisher(runtime.add_publisher(e),{limit});')
+                if route['direction']=='provides': code.append(f'this->{field}=amw::cm::BinaryPublisher(runtime.add_publisher(e),{limit});')
                 else: code.append(f'runtime.expect_subscription(e.key); {field}_event_=std::move(e);')
                 code.append('}')
             code.append('}')

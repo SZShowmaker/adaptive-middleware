@@ -78,7 +78,9 @@ function removeType(type){
  if(!confirm('删除 '+type.id+' @'+type.version+'？被其他类型或消息引用时将拒绝删除。'))return;
  const candidate=clone(model),baseRevision=revision;
  candidate.types.types=candidate.types.types.filter(t=>!(t.id===type.id&&t.version===type.version));
- if(candidate.project.service_interfaces.some(s=>s.events.some(e=>e.type.ref===type.id&&e.type.version===type.version))){report('类型被输出消息引用，请先修改对应输出',true);return;}
+ const matches=t=>t?.ref===type.id&&t.version===type.version;
+ if(candidate.project.service_interfaces.some(s=>notifications(s).some(e=>matches(e.type))||
+    Object.values(s.methods||candidate.deployment.someip?.services?.[s.id]?.methods||{}).some(m=>matches(m.request)||matches(m.response)))){report('类型被输出消息引用，请先修改对应输出',true);return;}
  const checked=candidate.types.types.length?api('types',candidate.types):Promise.resolve();
  checked.then(()=>{
   if(revision!==baseRevision)throw Error('工程已变化，请重试');

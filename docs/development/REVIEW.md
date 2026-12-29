@@ -55,6 +55,4 @@
 
 ## 5. 验证结果
 
-本次本机回归：72 项 Python 测试通过（含 HTTP 和 Node 预览对比）；binary/typed/vSomeIP/QoS 的 CTest 分别为 6/6、6/6、7/7、1/1；三模式生成包的手册示例编译通过；文档及 schema 同步检查通过。
-
-证据保存在被忽略的 `out/verification/regression/summary.json` 及分步日志。命令见 [验证方法](TESTING.md)。本次没有 Windows、ARM/板端或跨机重验；浏览器交互测试单独运行，覆盖范围见 [GUI 验证记录](../reference/SUPPORT.md)。
+本机回归覆盖 Python、六套 CTest、五套随包手册示例、文档和 schema 同步。CM 的异常恢复与资源验证、SOME/IP 的隔离网络验证和各平台边界见 [支持范围](../reference/SUPPORT.md)。复现步骤见 [验证方法](TESTING.md)。原始日志与构建结果保存在忽略的 out/verification/ 下。

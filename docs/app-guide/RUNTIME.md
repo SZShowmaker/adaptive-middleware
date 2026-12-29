@@ -1,5 +1,7 @@
 # 应用运行时：发送、回调、队列和启停
 
+使用 [ara::com 兼容接口](ARA_COM.md) 时，由服务对象管理底层 Runtime。订阅缓存、应用持有样本配额及查找任务的生命周期见该章，底层发送与停止仍遵循本页规则。
+
 Fast DDS 接收转换失败会记录 receive_failed，并继续处理后续样本；它不统计 DDS 在调用绑定前自行丢弃的全部无效网络报文。
 
 Fast DDS binary 使用固定字节类型，CM 不解释业务结构；指针发送同步复制，字节回调持有 shared_ptr<const Bytes>。AMW1 和 PCB1 的结构体接口在入队前编码，在回调线程解码。失败不会进入业务回调，计入 callback_failed。Fast DDS 的 CM 不链接 AMW log/time，不产生 AMW 日志线程，错误依靠 Result/metrics；标准库时钟仍用于通信元数据。vSomeIP 保持原功能。Reliable 不是业务 ACK，二进制可靠端点要求 overflow=reject；重试/去重/重启握手归应用。[完整职责与调用方式](BINARY.md)。
@@ -92,12 +94,16 @@ try_publish 按值接收消息，可以传入对象或 std::move 后的对象。
 | sent / send_failed | 绑定 write 成功或失败的次数；sent 不代表对方业务已收到。 |
 | receive_failed / last_error | 绑定接收转换、取样或载荷检查失败次数 / 最近一次本地发送、接收转换或应用回调错误。按端点查询；不是网络丢包率。 |
 | delivered / callback_failed | 回调正常返回或抛出异常的次数。 |
-| queue_high_water / queued_bytes | 队列历史最高样本数、当前排队数据的估算字节数。 |
+| queue_high_water / queue_bytes_high_water / queued_bytes | 队列历史最高样本数、最高估算字节数、当前排队估算字节数。 |
 | matches() | 此端点当前绑定匹配数（SOME/IP 的含义见对应章节）；不表示整套服务或对方业务健康。 |
 
 指标在同一 Runtime 对象内累计，stop/start 不会清零。查询不存在的端点键当前返回零值，因此应先核对 routes.json 中的键，避免把拼写错误当作“没有流量”。
 
-匹配查询先在 CM 锁内保留端点引用，释放锁后调用绑定，避免与 DDS 接收回调形成反向加锁。
+停止会等待端点线程退出。重新启动后，旧 Reader 回调交入的样本和错误会被隔离。网络重放、重新匹配后的历史样本及业务层重复消息仍需应用处理。vSomeIP 同步请求单独计时和限流，不计入 Event 队列指标，详见 [服务调用](SOMEIP.md#服务发现和同步调用)。
+
+订阅端可以用 `app.runtime.subscription_ready("perception.frame")` 查询指定输入。未运行、键不存在、发布端或查询失败时返回 false。Fast DDS 对同一绑定实现管理的同进程端点检查至少一对 Reader 和 Writer 互相匹配，外部 Writer 只能查本端匹配。vSomeIP 按 Reader 匹配数大于零判断。详见 [订阅与首帧](ARA_COM.md#fast-dds-订阅与首帧)。
+
+匹配和就绪查询先在 CM 锁内保留端点引用，释放锁后调用绑定，避免与 DDS 接收回调形成反向加锁。
 如果查询与 stop 重叠，查询中的端点会存活到查询结束，返回值可能属于停止前的端点；
 匹配数不能用作停止完成的同步信号，App/Runtime 本身仍必须覆盖查询的生命周期。
 

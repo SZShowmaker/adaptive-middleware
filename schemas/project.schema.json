@@ -286,10 +286,62 @@
           "items": {
             "$ref": "#/definitions/event"
           },
-          "minItems": 1
+          "minItems": 0
         },
         "description": {
           "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+              },
+              "type": {
+                "$ref": "#/definitions/reference"
+              },
+              "description": {
+                "type": "string"
+              },
+              "setter": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "type",
+              "setter"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "methods": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "request": {
+                "$ref": "#/definitions/reference"
+              },
+              "response": {
+                "$ref": "#/definitions/reference"
+              }
+            },
+            "required": [
+              "request",
+              "response"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -449,6 +501,10 @@
           "items": {
             "$ref": "#/definitions/connection"
           }
+        },
+        "ara_com": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -3286,6 +3342,18 @@
                     "additionalProperties": {
                       "type": "object",
                       "properties": {
+                        "getter_id": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 32767,
+                          "default": 1
+                        },
+                        "setter_id": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 32767,
+                          "default": 2
+                        },
                         "event_id": {
                           "type": "integer",
                           "minimum": 32768,
@@ -3313,6 +3381,72 @@
                         }
                       },
                       "additionalProperties": false
+                    }
+                  },
+                  "methods": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "method_id": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 32767,
+                          "default": 1
+                        },
+                        "request": {
+                          "type": "object",
+                          "properties": {
+                            "ref": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "ref",
+                            "version"
+                          ]
+                        },
+                        "response": {
+                          "type": "object",
+                          "properties": {
+                            "ref": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "ref",
+                            "version"
+                          ]
+                        },
+                        "transport": {
+                          "enum": [
+                            "udp",
+                            "tcp"
+                          ],
+                          "default": "tcp"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "method_id",
+                        "transport"
+                      ],
+                      "dependencies": {
+                        "request": [
+                          "response"
+                        ],
+                        "response": [
+                          "request"
+                        ]
+                      }
                     }
                   }
                 },

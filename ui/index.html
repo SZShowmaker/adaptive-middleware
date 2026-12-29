@@ -32,6 +32,7 @@
   <div class="resources">
    <button id="typesTab">消息类型 <small id="typeTotal"></small></button>
    <button id="instancesTab">部署实例 <small id="instanceCount"></small></button>
+   <button id="serviceModel">服务模型</button>
    <button id="openMonitor">通信监控 ↗</button>
    <hr><label for="binding">通信组件</label>
    <select id="binding"><option value="fastdds">Fast DDS</option><option value="vsomeip">vSomeIP</option></select>
@@ -136,6 +137,7 @@ function render(){
   displayedRevision=revision;
   report('待校验');
  }
+ $('serviceModel').textContent=model.project.ara_com?'服务模型 · ara::com':'服务模型';
  $('binding').value=model.deployment.binding;
  $('payloadMode').disabled=false;
  $('payloadMode').textContent=modeLabel(model.deployment);
@@ -211,10 +213,10 @@ function addOutput(appId,preferredGroup){
    }
    const s=service(p.interface);
    if(!s)throw Error('服务接口不存在，请先校验工程');
-   if(s.events.some(e=>e.name===eventName))throw Error('消息名已存在');
+   if(notifications(s).some(e=>e.name===eventName)||Object.hasOwn(s.methods||{},eventName))throw Error('消息名已存在');
    const [ref,version]=type.value.split('@');
    direction='provides';
-   s.events.push({id:Math.max(0,...s.events.map(e=>e.id))+1,name:eventName,type:{ref,version}});
+   s.events.push({id:Math.max(0,...notifications(s).map(e=>e.id))+1,name:eventName,type:{ref,version}});
   });
  },()=>!!type.value);
 }
@@ -244,7 +246,7 @@ function subscribe(appId,editingId){
   if(!customName)id.value=groupName(currentApp(appId),a+'_'+p);
   summary.textContent='输入分组：'+id.value;
   events.replaceChildren();
-  for(const e of service(port.interface).events){
+  for(const e of notifications(service(port.interface))){
    const l=el('label'),b=el('input');b.type='checkbox';b.value=e.id;b.checked=existing?existing.events.includes(e.id):true;
    l.append(b,el('span',e.name+' · '+e.type.ref));events.append(l);
   }
@@ -260,7 +262,7 @@ function subscribe(appId,editingId){
    const app=currentApp(appId);
    if([...app.requires.filter(p=>p.id!==editingId),...app.provides].some(p=>p.id===inputId))throw Error('分组名已存在，请换一个名称；修改已有输入请使用“编辑订阅”');
    const [a,p]=source.value.split('|'),provided=currentApp(a).provides.find(x=>x.id===p);
-   const eventNames=service(provided.interface).events.filter(e=>ids.includes(e.id)).map(e=>e.name);
+   const eventNames=notifications(service(provided.interface)).filter(e=>ids.includes(e.id)).map(e=>e.name);
    direction='requires';
    if(editingId){
     const input=app.requires.find(p=>p.id===editingId);
@@ -346,4 +348,4 @@ for(const action of ['save','validate'])$(action).onclick=async()=>{
 $('generate').onclick=async()=>{if(generationBusy)return;operation++;generationBusy=true;$('generate').disabled=true;try{const submitted=clone(model),submittedRevision=revision,submittedRoot=deliveryRoot;await api('generate',{bundle:submitted,delivery_root:submittedRoot});generationRevision=submittedRevision;$('cancelGeneration').disabled=false;report('正在生成，编辑界面仍可使用');let timer=setInterval(async()=>{try{let job=await(await fetch('/api/job')).json();if(job.status!=='running'){clearInterval(timer);generationBusy=false;refreshGenerationPaths();$('cancelGeneration').disabled=true;report(job.status==='done'?'生成完成：请交付 '+job.output+(revision!==generationRevision||deliveryRoot!==submittedRoot?'；模型或生成位置已修改，请重新生成':''):'生成失败',job.status!=='done');showResult(job)}}catch(e){clearInterval(timer);generationBusy=false;refreshGenerationPaths();$('cancelGeneration').disabled=true;report(e.message,true)}},500)}catch(e){generationBusy=false;refreshGenerationPaths();report(e.message,true)}};
 $('cancelGeneration').onclick=()=>api('cancel',{}).then(()=>report('已请求取消，等待生成器退出')).catch(e=>report(e.message,true));
 window.addEventListener('DOMContentLoaded',()=>Promise.all([fetch('/api/model').then(r=>r.json()),fetch('/api/editor-config').then(r=>r.json())]).then(([m,config])=>{fastddsDefaults=config.fastdds_defaults;initializePaths(config);model=m;savedSnapshot=JSON.stringify(m);render();report('就绪：'+model.deployment.binding+' 发布订阅')}).catch(e=>report(e.message,true)));
-</script><script src="/type-picker.js"></script><script src="/flow.js"></script><script src="/workspace.js"></script><script src="/paths.js"></script><script src="/types.js"></script><script src="/qos.js"></script><script src="/someip.js"></script></html>
+</script><script src="/type-picker.js"></script><script src="/services.js"></script><script src="/flow.js"></script><script src="/workspace.js"></script><script src="/paths.js"></script><script src="/types.js"></script><script src="/qos.js"></script><script src="/someip.js"></script></html>

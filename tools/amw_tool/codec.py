@@ -117,9 +117,11 @@ def emit(model, root, settings):
 
     # Separate facade preserves existing raw member names, callbacks and construction.
     lines = ['#pragma once', '#include "apps.hpp"', '#include "binary_codec.hpp"', 'namespace amw_objects {']
+    ara=model['bundle']['project'].get('ara_com')
+    selector=', std::string amw_port={}' if ara else ''
     for aid, app in model['apps'].items():
         lines += [f'class {aid} {{', f'    ::amw_generated::{aid} raw_;', 'public:', '    ::amw::cm::Runtime& runtime;']
-        init = ['raw_(instance, std::move(network))', 'runtime(raw_.runtime)']
+        init = ['raw_(instance, std::move(network),amw_port)' if ara else 'raw_(instance, std::move(network))', 'runtime(raw_.runtime)']
         for direction in ('provides', 'requires'):
             for port in app[direction]:
                 for e in model['services'][port['interface']['ref']]['events']:
@@ -133,6 +135,6 @@ def emit(model, root, settings):
                     else:
                         lines += [f'    void on_{field}(std::function<void(std::shared_ptr<const {type_name}>, ::amw::cm::SampleInfo)> cb) {{',
                                   f'        raw_.on_{field}(::amw_binary::receiver<{type_name}>(std::move(cb)));', '    }']
-        lines += [f'    explicit {aid}(const std::string& instance, ::amw::cm::NetworkOptions network={{}})',
+        lines += [f'    explicit {aid}(const std::string& instance, ::amw::cm::NetworkOptions network={{}}{selector})',
                   '        : '+', '.join(init)+' {}', '};']
     write(root/'generated/objects.hpp', '\n'.join(lines+['}'])+'\n')

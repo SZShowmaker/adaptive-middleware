@@ -53,6 +53,29 @@ int main() {
     assert(!stopped); // real binding must not release the active converter
     {std::lock_guard<std::mutex> lock(mutex);release=true;changed.notify_all();}
     stopper.join();assert(stopped);
+    // A different, already matched reader must not make a new subscription ready.
+    Runtime observer(factory);
+    observer.add_subscription(event(), [](Sample, SampleInfo) {});
+    assert(observer.start());
+    until([&]{return observer.subscription_ready("bytes");}, "observer ready");
+    assert(!sender.subscription_ready("bytes"));
+    for (uint8_t round = 1; round <= 10; ++round) {
+        std::atomic<bool> received{false};
+        Runtime reader(factory);
+        reader.add_subscription(event(), [&](Sample sample, SampleInfo) {
+            if (*std::static_pointer_cast<const Bytes>(sample) == Bytes{round}) received = true;
+        });
+        assert(!reader.subscription_ready("bytes"));
+        assert(reader.start());
+        assert(!reader.subscription_ready("unknown"));
+        until([&]{return reader.subscription_ready("bytes");}, "new reader ready");
+        assert(publisher.matches() >= 2);
+        assert(publisher.try_publish(Bytes{round}));
+        until([&]{return received.load();}, "first sample without retries");
+        assert(reader.stop());
+        assert(!reader.subscription_ready("bytes"));
+    }
+    assert(observer.stop());
     std::atomic<bool> done{false};
     std::thread traffic([&]{while(!done){publisher.try_publish(Bytes(420,7));std::this_thread::sleep_for(1ms);}});
     for(int round=0;round<12;++round) {
@@ -60,7 +83,7 @@ int main() {
         reader.add_subscription(event(),[&](Sample,SampleInfo){++received;});
         assert(reader.start());until([&]{return received.load()>0;},"restart receive");
         std::atomic<bool> queried{false};
-        std::thread query([&]{while(!queried)reader.matches("bytes");});
+        std::thread query([&]{while(!queried){reader.matches("bytes");reader.subscription_ready("bytes");}});
         reader.request_stop();
         assert(reader.start().code==Code::invalid_configuration);
         assert(reader.stop());queried=true;query.join();

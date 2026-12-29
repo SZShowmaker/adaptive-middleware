@@ -95,19 +95,22 @@ void concurrent_receive_and_matches() {
     receive.join();
     assert(rt.stop());
 }
-void query_survives_stop(bool publication) {
+void query_survives_stop(bool publication, bool readiness = false) {
     auto b = std::make_shared<Binding>();
     b->state->pause_query = true;
     Runtime rt([b] { return b; });
     if (publication) rt.add_publisher(event());
     else rt.add_subscription(event(), [](Sample, SampleInfo) {});
     assert(rt.start());
-    auto query = std::async(std::launch::async, [&] { return rt.matches("sample"); });
+    auto query = std::async(std::launch::async, [&] {
+        return readiness ? int(rt.subscription_ready("sample")) : rt.matches("sample");
+    });
     b->state->wait_for(&State::query_entered);
     auto stop = std::async(std::launch::async, [&] { return rt.stop(); });
     assert(stop.wait_for(3s) == std::future_status::ready);
     assert(stop.get());
     assert(rt.matches("sample") == 0);
+    assert(!rt.subscription_ready("sample"));
     // The in-flight query must retain the native endpoint after Runtime detaches it.
     assert(publication ? !b->writer_ref.expired() : !b->reader_ref.expired());
     {
@@ -123,6 +126,7 @@ void query_survives_stop(bool publication) {
 int main() {
     concurrent_receive_and_matches();
     query_survives_stop(false);
+    query_survives_stop(false, true);
     query_survives_stop(true);
     std::cout << "matches: concurrent receive and endpoint lifetime across stop passed\n";
 }

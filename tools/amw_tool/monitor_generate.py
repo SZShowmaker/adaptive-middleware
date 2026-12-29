@@ -143,7 +143,7 @@ def emit(model, root):
         if sip:
             cfg = route['someip']
             args = [key,type_id]+[str(cfg[k]) for k in ('service_id','instance_id','event_id','eventgroup_id','major','minor')]
-            args += ['false',dumps(cfg['transport']=='tcp'),'0']
+            args += ['false',dumps(cfg['transport']=='tcp'),'0',str(cfg.get('getter_id',0))]
             lines.append('c.routes.push_back({'+','.join(args)+'});')
         else:
             lines += [f'e.topic={dumps(route["topic"])};', 'q.topics[e.key];']

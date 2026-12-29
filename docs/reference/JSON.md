@@ -391,6 +391,32 @@ Fast DDS binary 的可靠端点必须设置 `overflow=reject`。部署的 `polic
 
 JSON 输入拒绝 NaN、Infinity 和溢出为非有限浮点数的指数形式（例如 1e400），所有生成/保存 JSON 使用严格有限数输出。GUI 草稿的工程入口引用不可变快照文件，文件关系仍遵循本节定义；不要假设类型或部署文件固定在入口旁，具体保存规则见 [GUI](../project-guide/GUI.md#草稿保存的一致性)。
 
+## 服务接口模型
+
+完整输入见 [ara.cm.json](../../examples/someip/ara.cm.json) 和 [ara.deployment.json](../../examples/someip/ara.deployment.json)。在仓库根目录执行 `./amw validate --project examples/someip/ara.cm.json`，通过后按 [服务模型示例](../project-guide/ARA_COM.md) 生成。
+
+分文件入口使用 `model.ara_com`，完整工程包使用 `project.ara_com`。默认 false。设为 true 时，`service_interfaces` 的每个接口按如下规则解析。
+
+| 声明 | 部署与检查 |
+|---|---|
+| id、version | 点分名称决定 C++ 命名空间和小写头文件路径。拒绝关键字、保留名、大小写路径冲突和生成成员冲突。版本继续精确匹配。 |
+| events | 必填数组。每项沿用 id、name、type。服务至少有一项 Event 或 Field。 |
+| fields | 可选数组。每项含 id、name、type 和布尔 setter。与 Event 共用通知编号和名称空间。对应的 someip.services 下 events 条目必须有 getter_id，且仅在 setter 为 true 时有 setter_id。 |
+| methods | 可选对象，以方法名为键。每项含 request 和 response 两个结构体引用。部署 methods 必须同名且只写 method_id、transport。 |
+| App 端口及实例 | requires 端口的 events 选择事件和 Field 通知编号，方法按接口提供。实例路径为部署实例 ID 加斜杠和端口 ID。提供端口的逻辑实例名在工程内唯一，需求端口通过来源映射到该标识。 |
+
+Method 和 Field 限 vSomeIP。Fast DDS 只支持 typed、AMW1 和 PCB1 的 Event。服务模型使用 AMW JSON，未提供 ARXML 交换。生成包中的 `metadata/service-model.json` 列出 interfaces、provided_instances 和 required_instances，external 标识外部实例，不能作为本地端口启动。
+
+## vSomeIP 服务操作
+
+以下配置布局适用于未开启 `ara_com` 的工程。
+
+完整工程见 [rpc.cm.json](../../examples/someip/rpc.cm.json) 和 [rpc.deployment.json](../../examples/someip/rpc.deployment.json)。在仓库根目录运行 `./amw validate --project examples/someip/rpc.cm.json`，预期 valid 为 true。
+
+在 `deployment.someip.services[服务ID]` 下，选填 `methods` 对象。键为方法名，须与事件名称区分，每项必须包含 method_id、transport、request、response。后两项分别引用一个已定义的结构体，均含 ref 和 version。请求和响应按各自最大编码长度校验，统一走选中的 tcp 或 udp。
+
+在同一服务的 `events[逻辑事件编号]` 下填写 getter_id 可将现有通知声明为只读 Field，再加 setter_id 可写入。Getter 请求为空，响应为该事件的结构体。Setter 请求、响应和通知使用相同结构体。Method 和这两类访问器的数字 ID 共用 1～32767，不能重复。无这些字段时保留普通 Event。配置流程见 [SOME/IP](../project-guide/SOMEIP.md#method-与-field)。
+
 ## Fast DDS 字节编码
 
 完整可运行的 AMW Binary V1 工程见仓库的 `examples/amw1/project.cm.json`。

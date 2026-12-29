@@ -1,5 +1,7 @@
 # 项目级通信组件与 SOME/IP 配置
 
+需要服务级 Proxy、Skeleton 和异步调用时，参照 [服务模型示例](ARA_COM.md)。两种接口共用本页的通信配置和线上编码。
+
 > vSomeIP 保留本章的 DTO/编码和日志/时间功能。Fast DDS binary 使用 Bytes；Fast DDS typed 与 vSomeIP 使用类型化接口。Runtime/端点生命周期约定共用。
 
 前提：完成 [环境准备](START.md)，在 config.local.json 的 vsomeip_delivery_sdks 中配置 vSomeIP 3.6.4 三平台 SDK。SDK 的 Boost 是内部依赖，应用无需直接包含 Boost。以下在仓库根目录操作；编译示例还需要 CMake 3.22+ 和匹配的 C++17 编译器。
@@ -18,6 +20,27 @@
 在两个终端先后运行 `out/build/someip/amw_producer camera_front 500` 和 `out/build/someip/amw_consumer monitor 7`，预期输出 `frames>0 health>0 invalid=0`。这是同机 IPC 验证，不能据此声称走了跨设备 TCP/UDP。
 
 实际板端到 Windows 的部署、抓包与验收步骤见 [上板验证指南](../development/SOMEIP_BOARD_VALIDATION.md)。已有验证范围见 [支持范围](../reference/SUPPORT.md)，不能将单一拓扑结果推广到所有部署。
+
+## Method 与 Field
+
+在同样的 Linux 环境下，从仓库根目录运行下方完整示例。需要可用的本机 vSomeIP 路由和空闲的示例端口。不要与使用相同服务标识的程序并行运行。
+
+```bash
+./amw validate --project examples/someip/rpc.cm.json
+./amw generate --project examples/someip/rpc.cm.json
+cmake -S . -B out/build/rpc -DCMAKE_BUILD_TYPE=Release \
+  -DAMW_GENERATED_DIR="$PWD/out/delivery/someip_rpc/AmwKit" -DAMW_BUILD_RPC_EXAMPLE=ON
+cmake --build out/build/rpc --target someip_rpc_test --parallel 4
+ctest --test-dir out/build/rpc -R '^someip_rpc$' --output-on-failure
+```
+
+预期生成 `someip_rpc/AmwKit`，本机测试通过 1 项。[工程入口](../../examples/someip/rpc.cm.json)复用同目录的类型库，[部署](../../examples/someip/rpc.deployment.json)设置方法和状态。[完整应用测试](../../tests/someip_rpc_test.cpp)演示启动、调用、错误处理和重启。测试目标针对本示例，其他项目按生成的 `apps.hpp` 调整名称。若启动报缺少 handler，先补齐提供端注册。发现超时检查路由宿主、组播和实例版本。
+
+工作台选择 vSomeIP，打开通信配置中的“Method 与 Field”。先建立服务输出、输入连接和部署实例。
+
+1. 在目标服务下输入方法名，点“新增方法”，选择请求与响应结构体，填 Method ID，选择 TCP 或 UDP。每个连接该服务的输入端口都获得其方法。仍需至少一个 Event 或 Field 通知，暂不支持纯方法端口。
+2. 将需要保存最近值的输出设为只读或可写 Field，指定 Getter ID，可写时还需 Setter ID。通知复用此输出的 Event ID、事件组与传输。开放写入表示允许可达客户端写入任何符合类型契约的值，敏感操作应使用有业务校验的 Method 并在部署层限制访问。
+3. 同一服务的 Method、Getter、Setter 使用不重复的 1～32767 编号。应用配置、校验并重新生成。请核对 `metadata/someip-contract.json` 的 methods、instances 与 types，再同步部署两端。Fast DDS 不生成这些接口。
 
 ## 界面操作
 
@@ -51,7 +74,7 @@ Linux 使用 SDK 默认 Unix-domain IPC，Windows 使用 SDK 默认本机 TCP IP
 - Service ID、同服务 Event ID/Eventgroup ID、Client ID、Service/Instance 对、同节点同协议服务端口不得冲突；TCP 31490..31999 预留给 Windows 本机路由 IPC。地址必须是具体 IPv4，SD 地址必须是组播地址。
 - SD 最小延迟不大于最大延迟；周期 Offer 必须小于 TTL；发送队列至少容纳完整最大消息。未知字段、超范围值和 SOME/IP 模式下的有效 DDS QoS 均拒绝。
 - 以类型上界计算载荷长度。UDP 限制 1392 字节，TCP 受 `max_payload_bytes` 限制；大消息请选择 TCP。本版没有 SOME/IP-TP。TCP 可靠传输不等于应用处理确认，也不能防止 CM 队列溢出丢弃。
-- 目前实现 Event 发布订阅。RPC、Field、选择性事件、E2E、安全策略、持久化、DDS↔SOME/IP 桥接和多种编码配置尚未支持。
+- 支持 Event、同步 Method 和带通知的 Field。选择性事件、E2E、安全策略、持久化、DDS↔SOME/IP 桥接和多种编码配置尚未支持。
 - 本机及 Linux 隔离网络中的独立 vSomeIP 测试应用使用手写载荷验证双向编码；这不等于已验证所有第三方 SOME/IP 栈或宣称符合 AUTOSAR AP。
 
 启动失败时先检查宿主、IPv4、实例重复、端口占用、依赖库和环境覆盖。生成程序拒绝 `VSOMEIP_CONFIGURATION`、应用级同名配置环境变量、配置模块覆盖，以及当前目录 `vsomeip.json`/`vsomeip/`，防止环境静默改变生成契约。不要修改系统配置排错；请在独立运行目录清除冲突并重试。
