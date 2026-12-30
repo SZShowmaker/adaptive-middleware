@@ -49,6 +49,8 @@ C++17 通信中间件及可视化工程工具。配置人员定义类型、App�
 
 vSomeIP 的 [服务发现、Method 和 Field 示例](docs/project-guide/SOMEIP.md#method-与-field)包含类型化请求应答和可读写状态。
 
-默认使用 `amw::cm`。工作台“服务模型”可选生成 [ara::com 兼容接口](docs/project-guide/ARA_COM.md)，包含服务级 Proxy、Skeleton 及实例映射。只覆盖 R25-11 部分源码接口，未验证完整 AP 符合性。评估边界见 [CM 差距评估](docs/development/CM_GAP_ASSESSMENT.md)。
+vSomeIP 支持[配置载荷编码](docs/project-guide/SOMEIP.md#配置载荷编码)和同传输事件分组。启用服务模型后可[导入导出 R25-11 ARXML 子集](docs/project-guide/ARXML.md)。
+
+默认使用 `amw::cm`。工作台“服务模型”可选生成 [ara::com 兼容接口](docs/project-guide/ARA_COM.md)，包含服务级 Proxy、Skeleton、方法调度、发送间隔与按版本筛选的发现组。默认关闭，已有 PCB1 工程可保留原有 App 与载荷。见 [R25-11 条款追溯](docs/development/CM_TRACEABILITY.json)。只覆盖 R25-11 部分源码接口，未验证完整 AP 符合性。评估边界见 [CM 差距评估](docs/development/CM_GAP_ASSESSMENT.md)。
 
 从工程 JSON [监控通信](docs/project-guide/MONITOR.md)，可在工作台打开独立窗口，或单独构建和运行交付包中的 `amw_monitor`。

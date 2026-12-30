@@ -36,9 +36,25 @@ def main(argv=None):
         if command=='build':
             p.add_argument('--build-dir',default=str(ROOT/'out/build/native'));p.add_argument('--toolchain');p.add_argument('--build-type',choices=['Debug','Release','RelWithDebInfo'],default='Debug');p.add_argument('--demo',action='store_true')
         if command=='gui':p.add_argument('--port',type=int,default=8765)
+    for command in ('export-arxml','import-arxml'):
+        p=sub.add_parser(command,help='R25-11 SOME/IP service exchange (AMW-1)')
+        p.add_argument('--project' if command=='export-arxml' else '--input',required=True)
+        p.add_argument('--output',required=True,help='new .arxml or .amw.json file')
     args=parser.parse_args(argv)
     try:
         if args.command=='validate':m=load_project(args.project);print(dumps({'valid':True,'types':len(m['types']),'apps':len(m['apps']),'instances':len(m['instances']),'warnings':m['warnings']},ensure_ascii=False));return 0
+        if args.command in ('export-arxml','import-arxml'):
+            from .arxml import export,read_file
+            output=Path(args.output)
+            exporting=args.command=='export-arxml'
+            suffix='.arxml' if exporting else '.amw.json'
+            if not output.name.lower().endswith(suffix):
+                raise ModelError('expected output ending in '+suffix)
+            data=export(load_project(args.project)) if exporting else dumps(read_file(Path(args.input)),indent=2,ensure_ascii=False)+'\n'
+            output.parent.mkdir(parents=True,exist_ok=True)
+            with output.open('x',encoding='utf-8') as stream:stream.write(data)
+            print(output)
+            return 0
         c=configuration(args.config)
         if args.command=='doctor':
             selected=profiles(c,args.binding)

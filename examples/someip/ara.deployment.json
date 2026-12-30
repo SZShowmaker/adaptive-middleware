@@ -72,6 +72,14 @@
   ],
   "someip": {
     "network": "amw_ara",
+    "serialization": {
+      "byte_order": "little",
+      "struct_length_bytes": 2,
+      "array_length_bytes": 2,
+      "sequence_length_bytes": 2,
+      "string_length_bytes": 1,
+      "enum_bytes": 1
+    },
     "log_level": "warning",
     "max_payload_bytes": 1048576,
     "endpoint_queue_bytes": 4194304,
@@ -164,6 +172,44 @@
         "client_id": 23946,
         "external": false,
         "ports": {}
+      }
+    }
+  },
+  "ara": {
+    "minimum_send_interval_ms": {
+      "demo.Perception.frame": 120,
+      "demo.Perception.health": 300,
+      "demo.Perception.check": 120,
+      "demo.Perception.health.get": 300,
+      "demo.Perception.health.set": 300
+    },
+    "provided_versions": {
+      "camera_rear/perception": "1.2.0"
+    },
+    "discovery_groups": {
+      "fleet/all": {
+        "ports": [
+          "monitor/perception",
+          "rear_monitor/perception"
+        ],
+        "required_version": "1.0.0"
+      },
+      "fleet/new": {
+        "ports": [
+          "monitor/perception",
+          "rear_monitor/perception"
+        ],
+        "required_version": "1.1.0"
+      },
+      "fleet/blocked": {
+        "ports": [
+          "monitor/perception",
+          "rear_monitor/perception"
+        ],
+        "required_version": "1.1.0",
+        "blocked_versions": [
+          "1.2.0"
+        ]
       }
     }
   }

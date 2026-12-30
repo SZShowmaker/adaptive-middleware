@@ -405,7 +405,36 @@ JSON 输入拒绝 NaN、Infinity 和溢出为非有限浮点数的指数形式�
 | methods | 可选对象，以方法名为键。每项含 request 和 response 两个结构体引用。部署 methods 必须同名且只写 method_id、transport。 |
 | App 端口及实例 | requires 端口的 events 选择事件和 Field 通知编号，方法按接口提供。实例路径为部署实例 ID 加斜杠和端口 ID。提供端口的逻辑实例名在工程内唯一，需求端口通过来源映射到该标识。 |
 
-Method 和 Field 限 vSomeIP。Fast DDS 只支持 typed、AMW1 和 PCB1 的 Event。服务模型使用 AMW JSON，未提供 ARXML 交换。生成包中的 `metadata/service-model.json` 列出 interfaces、provided_instances 和 required_instances，external 标识外部实例，不能作为本地端口启动。
+Method 和 Field 限 vSomeIP。Fast DDS 只支持 typed、AMW1 和 PCB1 的 Event。vSomeIP 的服务工程可[交换 ARXML](../project-guide/ARXML.md)。生成包中的 `metadata/service-model.json` 列出 interfaces、provided_instances 和 required_instances，external 标识外部实例，不能作为本地端口启动。
+
+### SOME/IP 序列化
+
+完整工程入口见 `examples/someip/ara.cm.json`，部署文件为 `examples/someip/ara.deployment.json`。`deployment.someip.serialization` 可省略或只指定部分字段。所有长度为大端无符号字节计数，不含前缀自身。业务数值字节序独立配置。序列化配置只作用于 vSomeIP。
+
+| 字段 | 默认值 | 可选值与单位 |
+|---|---|---|
+| byte_order | big | big 或 little |
+| struct_length_bytes | 0 | 0、1、2、4 字节 |
+| array_length_bytes | 0 | 每维定长数组 0、1、2、4 字节 |
+| sequence_length_bytes | 4 | 动态数组 1、2、4 字节 |
+| string_length_bytes | 4 | 1、2、4 字节，计入 BOM 和终止符 |
+| enum_bytes | 4 | 无符号 1、2、4 字节 |
+
+0 表示不写长度。超出宽度的类型上界和枚举序号在生成前拒绝。每个通知属于一个 eventgroup_id，同服务、同协议的 Event 与 Field 通知允许共组。混用 UDP 和 TCP 须分组。JSON 中的 event_id 是线上值 32768..65534。
+
+### 兼容接口部署策略
+
+完整可校验的部署见 [vSomeIP](../../examples/someip/ara.deployment.json) 与 [Fast DDS PCB1](../../examples/demo/ara.deployment.json)。`deployment.ara` 为可选对象，只在 `project.ara_com=true` 时允许，工作台“服务模型”与 CLI 使用同一校验。旧工程可省略整个对象。
+
+| 键 | 约束与效果 |
+|---|---|
+| `minimum_send_interval_ms` | 键为接口 ID 加点和成员名，属性读取、写入再分别加 `.get`、`.set`。字段名本身控制 Update。整数 0 到 3600000 毫秒，省略或 0 关闭。未知成员、只读字段的 set 均拒绝。 |
+| `provided_versions` | 提供端口路径到部署版本的映射。Fast DDS 默认使用接口版本，覆盖后双方 Topic 都取该版本。vSomeIP 默认使用部署 major.minor.0，major 为 0 到 254，minor 为 0 到 4294967294，末段必须为 0。覆盖不可改变主版本。对应的普通 App 与兼容接口使用同一部署版本，修改后须同步生成两端。 |
+| `discovery_groups` | 键为唯一的 `上下文/组名`，两段均以英文字母开头，后续可用字母、数字、下划线。不能与现有端口重名。值含必填 ports、required_version 和可选 match、blocked_versions。 |
+
+ports 为有序、非空的本地需求端口路径数组，同组接口相同、目标实例互异。vSomeIP 还要求本地应用实例互异。版本写为三段十进制整数，每段至多十位，除零本身外不保留前导零。required_version 指定要求版本。match 默认 minimum，同主版本且次版本和补丁按数值排序达到下限。exact 要求三段相等，any_minor 只查看主版本。blocked_versions 是精确排除的版本数组，排除优先。
+
+生成时按已声明的部署版本计算 selected 和 rejected。规则只作用于对应组，单端口查找仍按原映射。运行时只检查入选端口的在线状态，未对未知远端版本重新协商。同一工程仍只允许每个类型和服务 ID 一份定义，多个部署版本共享结构。发送间隔只作用于兼容接口，没有给普通 PCB1 App 加入限速、发现线程或新报头。
 
 ## vSomeIP 服务操作
 

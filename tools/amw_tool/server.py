@@ -56,6 +56,9 @@ def create_server(project, config, port):
                 if path.startswith('/api/monitor/'):
                     self.response(monitor.request(path.split('/')[-1],data))
                     return
+                if path=='/api/import-arxml':
+                    from .arxml import parse
+                    self.response(parse(data['text']));return
                 if path=='/api/parse':self.response(loads(data['text']));return
                 if path=='/api/paths':self.response(project_paths(ROOT,data['project_id'],data.get('delivery_root','')));return
                 if path=='/api/types':
@@ -77,6 +80,9 @@ def create_server(project, config, port):
                 if path=='/api/generate' and 'bundle' in data:
                     delivery_root=data.get('delivery_root','');data=data['bundle']
                 model=validate(data)
+                if path=='/api/export-arxml':
+                    from .arxml import export
+                    self.response({'text':export(model)});return
                 if path=='/api/validate':self.response({'valid':True,'warnings':model['warnings'],'qos':model['qos'],'routes':{i:routes(model,i) for i in model['instances']}});return
                 if path=='/api/generate':
                     output=project_paths(ROOT,data['project']['project_id'],delivery_root)['output']

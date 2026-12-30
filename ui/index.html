@@ -8,8 +8,9 @@
   <summary>工程</summary>
   <div class="advanced-menu">
    <button id="newProject">新建工程</button>
-   <button id="open">打开工程包</button>
+   <button id="open">打开工程包或 ARXML</button>
    <button id="export">导出工程包</button>
+   <button id="exportArxml" title="vSomeIP 服务模型 · R25-11 AMW-1">导出 ARXML</button>
    <hr><button id="edit">编辑完整模型</button>
    <button id="pathSettings">生成位置设置</button>
   </div>
@@ -85,7 +86,7 @@
  <div class="drawer-heading"><h2 id="messageTitle"></h2><button id="closeMessage">关闭</button></div>
  <div id="messageBody"></div>
 </dialog>
-<input type="file" id="file" accept=".json" multiple hidden><input type="file" id="projectFile" accept=".json" hidden><dialog id="dialog"><h2 id="dialogTitle"></h2><div id="dialogBody"></div><div class="row"><button id="apply" class="primary">应用</button><button id="cancel">取消</button></div></dialog>
+<input type="file" id="file" accept=".json" multiple hidden><input type="file" id="projectFile" accept=".json,.arxml" hidden><dialog id="dialog"><h2 id="dialogTitle"></h2><div id="dialogBody"></div><div class="row"><button id="apply" class="primary">应用</button><button id="cancel">取消</button></div></dialog>
 <script>
 const token='__TOKEN__';let model,history=[],future=[],revision=0,generationRevision=0,savedSnapshot=null,hasSaved=false;const $=id=>document.getElementById(id);const clone=x=>JSON.parse(JSON.stringify(x));
 function el(tag,text,cls){let x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x}
@@ -310,7 +311,7 @@ $('search').oninput=()=>renderTypeLibrary();$('edit').onclick=()=>editJson('编�
 $('undo').onclick=()=>{if(history.length){future.push(clone(model));model=history.pop();revision++;render()}};$('redo').onclick=()=>{if(future.length){history.push(clone(model));model=future.pop();revision++;render()}};
 $('open').onclick=()=>$('projectFile').click();$('projectFile').onchange=async e=>{const version=revision;
  try{
-  const m=await api('parse',{text:await e.target.files[0].text()});
+  const m=await api(e.target.files[0].name.toLowerCase().endsWith('.arxml')?'import-arxml':'parse',{text:await e.target.files[0].text()});
   const result=await api('validate',m);
   if(version!==revision)throw Error('工程已修改，请重新打开工程包');
   resetProjectView();
@@ -320,6 +321,15 @@ $('open').onclick=()=>$('projectFile').click();$('projectFile').onchange=async e
   showResult(result);
  }catch(e){report(e.message,true)}
  finally{e.target.value=''}};
+$('exportArxml').onclick=async()=>{
+ const version=revision;
+ try{
+  const {text}=await api('export-arxml',model);
+  if(version!==revision)throw Error('工程已修改，请重新导出 ARXML');
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'application/xml'}));
+  a.href=url;a.download=model.project.project_id+'.arxml';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){report(e.message,true)}
+};
 $('export').onclick=()=>{let a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(model,null,2)],{type:'application/json'}));a.href=url;a.download=model.project.project_id+'.amw.json';a.click();URL.revokeObjectURL(url)};
 // Never attach a late validation response to another edit or another project.
 let operation=0;

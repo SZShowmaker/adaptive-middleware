@@ -49,10 +49,10 @@ async function openSomeip(initialInstance=null){
   const ara=!!draft.project.ara_com;
   editServiceBindings(draft);
   const s=draft.deployment.someip,props=catalog.schema.properties;
-  const body=el('div'),tabs=settingsSections('someipView','SOME/IP 配置范围',[['outputs','输出与外部接口'],['rpc','Method 与 Field'],['hosts','部署节点'],['instances','实例与服务端口'],['network','服务发现与资源'],['queues','公共队列策略']],initialInstance?'instances':'outputs',draw),area=el('div'),error=el('p',undefined,'error');
+  const body=el('div'),tabs=settingsSections('someipView','SOME/IP 配置范围',[['outputs','输出与外部接口'],['rpc','Method 与 Field'],['hosts','部署节点'],['instances','实例与服务端口'],['serialization','载荷编码'],['network','服务发现与资源'],['queues','公共队列策略']],initialInstance?'instances':'outputs',draw),area=el('div'),error=el('p',undefined,'error');
   tabs.classList.add('settings-head');error.id='someipError';error.setAttribute('role','alert');
   body.append(el('p','所有字段已填默认值，按需修改。输出可分别选择 UDP 或 TCP；输入继承来源输出。外部应用必须与 ID、版本和消息编码一致。'),tabs,area,error);
-  const labels={getter_id:'Getter ID',setter_id:'Setter ID',method_id:'Method ID',multicast:'SD IPv4 组播地址',port:'SD UDP 端口',initial_delay_min:'首次发送最小延迟（ms）',initial_delay_max:'首次发送最大延迟（ms）',repetitions_base_delay:'重发基础间隔（ms）',repetitions_max:'重发次数',ttl:'服务 / 订阅 TTL（秒）',cyclic_offer_delay:'周期 Offer 间隔（ms）',request_response_delay:'SD 响应延迟（ms）',service_id:'Service ID',major:'Major 版本',minor:'Minor 版本',event_id:'Event ID',eventgroup_id:'Eventgroup ID',transport:'业务传输',cycle_ms:'重复发送周期（ms，0 仅主动发布）',address:'节点 IPv4 地址',routing:'路由宿主（空为生成器优先选择提供者）',host:'部署节点',client_id:'Client ID',external:'外部应用（仅声明契约，不生成可运行实例）',instance_id:'Instance ID',udp_port:'UDP 服务端口',tcp_port:'TCP 服务端口',network:'本机路由命名空间',log_level:'vSomeIP 日志级别',max_payload_bytes:'消息体上限（字节）',endpoint_queue_bytes:'通信发送队列上限（字节）',startup_timeout_ms:'启动超时（ms）',queue_samples:'CM 队列样本上限',queue_bytes:'CM 队列字节上限',overflow:'CM 队列溢出策略'};
+  const labels={byte_order:'数值字节序',struct_length_bytes:'结构体长度前缀（字节，0 关闭）',array_length_bytes:'定长数组长度前缀（字节，0 关闭）',sequence_length_bytes:'动态数组长度前缀（字节）',string_length_bytes:'字符串长度前缀（字节）',enum_bytes:'无符号枚举宽度（字节）',getter_id:'Getter ID',setter_id:'Setter ID',method_id:'Method ID',multicast:'SD IPv4 组播地址',port:'SD UDP 端口',initial_delay_min:'首次发送最小延迟（ms）',initial_delay_max:'首次发送最大延迟（ms）',repetitions_base_delay:'重发基础间隔（ms）',repetitions_max:'重发次数',ttl:'服务 / 订阅 TTL（秒）',cyclic_offer_delay:'周期 Offer 间隔（ms）',request_response_delay:'SD 响应延迟（ms）',service_id:'Service ID',major:'Major 版本',minor:'Minor 版本',event_id:'Event ID',eventgroup_id:'Eventgroup ID',transport:'业务传输',cycle_ms:'重复发送周期（ms，0 仅主动发布）',address:'节点 IPv4 地址',routing:'路由宿主（空为生成器优先选择提供者）',host:'部署节点',client_id:'Client ID',external:'外部应用（仅声明契约，不生成可运行实例）',instance_id:'Instance ID',udp_port:'UDP 服务端口',tcp_port:'TCP 服务端口',network:'本机路由命名空间',log_level:'vSomeIP 日志级别',max_payload_bytes:'消息体上限（字节）',endpoint_queue_bytes:'通信发送队列上限（字节）',startup_timeout_ms:'启动超时（ms）',queue_samples:'CM 队列样本上限',queue_bytes:'CM 队列字节上限',overflow:'CM 队列溢出策略'};
   function fields(parent,schema,value,prefix,exclude=[]){
    for(const [key,child] of Object.entries(schema.properties)){
     if(exclude.includes(key))continue;
@@ -143,8 +143,11 @@ async function openSomeip(initialInstance=null){
       for(const event of service.events.filter(e=>direction==='provides'||port.events.includes(e.id))){const key=port.id+'.'+event.name,picker=select([['','继承实例默认'],...Object.keys(draft.deployment.policies).map(p=>[p,p])]);picker.value=i.event_policies?.[key]||'';picker.setAttribute('aria-label',i.id+'.'+key+' 队列策略');picker.onchange=()=>{i.event_policies??={};if(picker.value)i.event_policies[key]=picker.value;else delete i.event_policies[key]};box.append(el('label',(direction==='provides'?'输出 ':'输入 ')+key),picker)}
      }
     }
+   }else if(tabs.value==='serialization'){
+    area.append(el('p','同一工程的所有服务使用同一编码。长度字段始终为大端，计量单位为字节。修改后请同步更新通信双方。'));
+    fields(section('SOME/IP 序列化'),props.serialization,s.serialization,'serialization');
    }else if(tabs.value==='network'){
-    fields(area,catalog.schema,s,'someip',['services','instances','hosts','sd']);const box=section('服务发现（SD）');fields(box,props.sd,s.sd,'sd');
+    fields(area,catalog.schema,s,'someip',['services','instances','hosts','sd','serialization']);const box=section('服务发现（SD）');fields(box,props.sd,s.sd,'sd');
    }else{
     const schema={properties:{queue_samples:{type:'integer',minimum:1,maximum:65536},queue_bytes:{type:'integer',minimum:1,maximum:1073741824},overflow:{enum:['discard_oldest','reject']}}};
     for(const [id,p]of Object.entries(draft.deployment.policies)){for(const [k,v]of Object.entries({queue_samples:16,queue_bytes:4194304,overflow:'discard_oldest'}))p[k]??=v;fields(section(id),schema,p,id)}

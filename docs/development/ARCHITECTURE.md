@@ -7,6 +7,7 @@
 | 层 | 职责 | 主要位置 |
 |---|---|---|
 | 工程模型 | 类型、服务、App、连接、实例、部署；格式与语义检查 | `schemas/`、`tools/amw_tool/model.py` |
+| 服务交换 | R25-11 ARXML 的类型、端口、SOME/IP 部署与 AMW-1 扩展。导入先解析引用，再校验 JSON 模型，重新投影核对冗余值。仅开发工具使用 | `tools/amw_tool/arxml.py`、[交换范围](../project-guide/ARXML.md) |
 | 配置工具 | CLI/GUI 共用模型、默认值与生成；界面负责编辑交互 | `tools/amw_tool/`、`ui/` |
 | 代码生成与打包 | App 接口、端点、编码、配置、依赖、清单与手册 | `tools/amw_tool/generate.py`、`someip_generate.py`、`tools/package/` |
 | 公共 CM | 有界队列、线程、生命周期、Result、统计 | `include/amw/cm/`、`src/` |
@@ -82,6 +83,12 @@ Fast DDS 交付只包含通信。vSomeIP 另含独立 log/time/TinyXML-2；日�
 `docs/app-guide/` 原样复制到 `guide/`，清单由 `GUIDE_FILES` 定义。增加随包页面须同步清单、逐字节交付测试和示例构建。项目专用接口清单从生成代码/metadata 查询，不写入通用手册。
 
 下一步：[构建](BUILD.md) → [验证](TESTING.md) → [提交](CONTRIBUTING.md)。产品边界见 [要求](REQUIREMENTS.md)，规范差距见 [CM 评估](CM_GAP_ASSESSMENT.md)。
+
+## 可选服务接口
+
+`service_model.py` 生成服务视图，`ara_policy.py` 校验部署版本、发送间隔和发现组。生成器按入选顺序生成候选端口表。兼容 Proxy 按需求端口共享会话，每次比较服务句柄集合，保留离线会话等待重新匹配。排重键包含绑定网络范围、服务、提供实例及主版本。Linux 抽象套接字由 Skeleton 持有，启动失败与停止时释放。
+
+`ServiceBinding` 是 NetworkBinding 的可选 RPC 扩展，保留原绑定虚函数表。Runtime 使用同一个在途计数保护方法调用和轮询分发，关闭时先取消等待，再排空调用和工作线程。vSomeIP 绑定集中维护有界请求队列和每操作发送时间。普通 App 只启用原有顺序处理。Fast DDS 保持原有发布和订阅路径。兼容层的事件发送间隔以入队为界。实现定位和未覆盖范围见 [条款记录](CM_TRACEABILITY.json)。
 
 ## Binary 与只读监控
 

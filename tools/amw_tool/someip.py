@@ -7,7 +7,9 @@ import re
 SD = {'multicast':'224.244.224.245', 'port':30490, 'initial_delay_min':10,
       'initial_delay_max':100, 'repetitions_base_delay':200, 'repetitions_max':3,
       'ttl':3, 'cyclic_offer_delay':1000, 'request_response_delay':10}
-DEFAULTS = {'network':'amw', 'log_level':'warning', 'max_payload_bytes':1048576,
+SERIALIZATION = {'byte_order':'big', 'struct_length_bytes':0, 'array_length_bytes':0, 'sequence_length_bytes':4,
+                 'string_length_bytes':4, 'enum_bytes':4}
+DEFAULTS = {'serialization':SERIALIZATION, 'network':'amw', 'log_level':'warning', 'max_payload_bytes':1048576,
             'endpoint_queue_bytes':4194304, 'startup_timeout_ms':5000, 'sd':SD,
             'hosts':{'local':{'address':'127.0.0.1','routing':''}},
             'services':{}, 'instances':{}}
@@ -23,7 +25,11 @@ METHOD_SCHEMA={**obj({'method_id':number(1,32767,1),'request':TYPE_REF,'response
 EVENT_SCHEMA=obj({'getter_id':number(1,32767,1),'setter_id':number(1,32767,2),'event_id':number(32768,65534,32769),'eventgroup_id':number(1,65534,1),
                   'transport':{'enum':['udp','tcp'],'default':'udp'},'cycle_ms':number(0,3600000,0)})
 PORT_SCHEMA=obj({'instance_id':number(1,65534,1),'udp_port':number(1024,65535,30500),'tcp_port':number(1024,65535,30500)})
-SCHEMA=obj({'network':{'type':'string','pattern':'^[A-Za-z][A-Za-z0-9_]{0,39}$','default':'amw'},
+SCHEMA=obj({'serialization':obj({
+    key: {'type':'string' if key=='byte_order' else 'integer', 'enum': (['big','little'] if key=='byte_order' else
+                   [0,1,2,4] if key in ('struct_length_bytes','array_length_bytes') else [1,2,4]), 'default': value}
+    for key,value in SERIALIZATION.items()}),
+ 'network':{'type':'string','pattern':'^[A-Za-z][A-Za-z0-9_]{0,39}$','default':'amw'},
  'log_level':{'enum':['trace','debug','info','warning','error','fatal'],'default':'warning'},
  'max_payload_bytes':number(16,16777216,1048576),'endpoint_queue_bytes':number(1024,1073741824,4194304),
  'startup_timeout_ms':number(100,60000,5000),
@@ -39,6 +45,7 @@ def normalize(bundle):
     b=copy.deepcopy(bundle);dep=b['deployment'];s=dep.setdefault('someip',{})
     s.setdefault('network','amw_'+hashlib.sha256(b['project']['project_id'].encode()).hexdigest()[:12])
     for key,value in DEFAULTS.items():s.setdefault(key,copy.deepcopy(value))
+    for key,value in SERIALIZATION.items():s["serialization"].setdefault(key,value)
     for key,value in SD.items():s['sd'].setdefault(key,value)
     for h in s['hosts'].values():
         for key,value in DEFAULTS['hosts']['local'].items():h.setdefault(key,value)
@@ -58,6 +65,11 @@ def normalize(bundle):
 
 def validate(model,fail):
     s=model['bundle']['deployment']['someip'];model['someip']=s
+    profile=s['serialization']
+    for key,value in profile.items():
+        if type(value)!=type(SERIALIZATION[key]):fail('serialization.'+key,'invalid encoding parameter type')
+    for ref,version in model['order']:
+        max_size({'ref':ref,'version':version},model['types'],profile)
     sd=s['sd']
     try:
         if not ipaddress.IPv4Address(sd['multicast']).is_multicast:raise ValueError()
@@ -85,7 +97,7 @@ def validate(model,fail):
         events={str(e['id']):e for e in model['services'][sid]['events']}
         if set(v['events'])!=set(events):fail(sid,'SOME/IP event configuration must match the service events')
         from .model import name, typekey, integer
-        ids=set();groups=set()
+        ids=set();groups={}
         for method, spec in v.get('methods',{}).items():
             path=sid+'.'+method
             if 'request' not in spec or 'response' not in spec:fail(path,'missing method request/response')
@@ -98,7 +110,7 @@ def validate(model,fail):
                 if model['types'].get(typekey(ref),{}).get('kind')!='struct':
                     fail(path+'.'+part,'expected a known struct type and version')
                 limit=min(s['max_payload_bytes'],1392) if spec['transport']=='udp' else s['max_payload_bytes']
-                if max_size(ref,model['types'])>limit:fail(path+'.'+part,'RPC payload exceeds limit; choose TCP or reduce bounds')
+                if max_size(ref,model['types'],profile)>limit:fail(path+'.'+part,'RPC payload exceeds limit; choose TCP or reduce bounds')
         for eid,e in v['events'].items():
             unique(e['event_id'],ids,sid+'.'+eid)
             if 'setter_id' in e and 'getter_id' not in e:fail(sid+'.'+eid,'setter requires getter_id')
@@ -106,9 +118,10 @@ def validate(model,fail):
                 if key in e:
                     integer(e[key],1,32767,sid+'.'+eid+'.'+key)
                     unique(e[key],ids,sid+'.'+eid+'.'+key)
-            # One group per output prevents unrelated notifications/transport coupling.
-            unique(e['eventgroup_id'],groups,sid+'.'+eid+'.eventgroup_id')
-            size=max_size(events[eid]['type'],model['types'])
+            group=e['eventgroup_id']
+            if groups.setdefault(group,e['transport'])!=e['transport']:
+                fail(sid+'.'+eid+'.eventgroup_id','duplicate group with mixed transports')
+            size=max_size(events[eid]['type'],model['types'],profile)
             limit=1392 if e['transport']=='udp' else s['max_payload_bytes']
             if size>min(limit,s['max_payload_bytes']):fail(sid+'.'+eid,f'maximum encoded payload {size} exceeds {min(limit,s["max_payload_bytes"])} bytes; choose TCP or reduce type bounds (SOME/IP-TP is not enabled)')
     for iid,v in s['instances'].items():
@@ -142,19 +155,45 @@ def validate(model,fail):
             if r['direction']=='requires':unique((r['someip']['service_id'],r['someip']['instance_id'],r['someip']['event_id']),seen,iid+'.'+r['key'])
     return model
 
-def max_size(d,types):
-    if isinstance(d,str):return {'bool':1,'uint8':1,'int8':1,'uint16':2,'int16':2,'uint32':4,'int32':4,'uint64':8,'int64':8,'float32':4,'float64':8}[d]
+def max_size(d, types, profile=SERIALIZATION):
+    """Bound the complete payload and each individual length prefix."""
+    from .model import fail
+    def prefixed(key, size, path):
+        width=profile[key]
+        if width and size >= 1 << (8*width):
+            fail(path, f'{size} bytes do not fit {key}={width}')
+        return size+width
+    if isinstance(d,str):
+        return {'bool':1,'uint8':1,'int8':1,'uint16':2,'int16':2,'uint32':4,'int32':4,
+                'uint64':8,'int64':8,'float32':4,'float64':8}[d]
     if 'ref' in d:
         t=types[(d['ref'],d['version'])]
-        return 4 if t['kind']=='enum' else sum(max_size(f['type'],types) for f in t['fields'])
-    if d['kind']=='string':return 4+3+d['max_length']+1
-    return (4 if d['kind']=='sequence' else 0)+d.get('length',d.get('max_length'))*max_size(d['element'],types)
+        if t['kind']=='enum':
+            if len(t['enumerators']) > 1 << (8*profile['enum_bytes']):
+                fail(d['ref'],'enum does not fit enum_bytes')
+            return profile['enum_bytes']
+        size=sum(max_size(f['type'],types,profile) for f in t['fields'])
+        return prefixed('struct_length_bytes',size,d['ref'])
+    if d['kind']=='string':
+        return prefixed('string_length_bytes',4+d['max_length'],'UTF-8 string')
+    item=max_size(d['element'],types,profile)
+    if d['kind']=='sequence':
+        return prefixed('sequence_length_bytes',d['max_length']*item,'sequence')
+    return prefixed('array_length_bytes',d['length']*item,'array')
+
+def deployed_service(model,service,target):
+    result={k:service[k] for k in ('service_id','major','minor')}
+    spec=target['instance']+'/'+target['provided']
+    version=model['bundle']['deployment'].get('ara',{}).get('provided_versions',{}).get(spec)
+    if version:
+        result['major'],result['minor'],_=map(int,version.split('.'))
+    return result
 
 def route_config(model,iid,port,event,direction):
     s=model['bundle']['deployment']['someip'];i=model['instances'][iid]
     target={'instance':iid,'provided':port['id']} if direction=='provides' else i['requires'][port['id']]
     service=s['services'][port['interface']['ref']];settings=s['instances'][target['instance']]['ports'][target['provided']]
-    return {**{k:service[k] for k in ('service_id','major','minor')},**settings,**service['events'][str(event['id'])]}
+    return {**deployed_service(model,service,target),**settings,**service['events'][str(event['id'])]}
 
 def model_routes(model,iid):
     from .model import routes
@@ -176,7 +215,11 @@ def configuration(model,iid):
             for m in ports[r['port']].get('methods',{}).values():
                 x['reliable' if m['transport']=='tcp' else 'unreliable']=c[m['transport']+'_port']
             x['events'].append({'event':c['event_id'],'is_field':'getter_id' in c,'is_reliable':c['transport']=='tcp'})
-            x['eventgroups'].append({'eventgroup':c['eventgroup_id'],'events':[c['event_id']]})
+            group=next((g for g in x['eventgroups'] if g['eventgroup']==c['eventgroup_id']),None)
+            if group is None:
+                group={'eventgroup':c['eventgroup_id'],'events':[]}
+                x['eventgroups'].append(group)
+            group['events'].append(c['event_id'])
         services.extend(grouped.values())
     # Preserve the SDK platform defaults: Unix-domain sockets on Linux,
     # local TCP on Windows. Forcing TCP IPC on Linux breaks routing-host subscriptions.
@@ -200,4 +243,4 @@ def methods(model,iid):
             address=settings['instances'][target['instance']]['ports'][target['provided']]
             for name,method in service.get('methods',{}).items():
                 yield {'endpoint':port['id']+'.'+name,'direction':direction,**method,**address,
-                       **{k:service[k] for k in ('service_id','major','minor')}}
+                       **deployed_service(model,service,target)}

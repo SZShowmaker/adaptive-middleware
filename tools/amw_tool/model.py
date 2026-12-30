@@ -135,7 +135,7 @@ def validate(bundle):
     # An editor bundle contains three separately persisted source models.
     object_(bundle,['types','project','deployment'])
     library,project,dep=(bundle[k] for k in ('types','project','deployment'))
-    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections'],['ara_com']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip','fastdds'])
+    object_(library,['format_version','types']);object_(project,['format_version','project_id','service_interfaces','apps','connections'],['ara_com']);object_(dep,['format_version','binding','transport','policies','instances'],['qos','someip','fastdds','ara'])
     for obj in (library,project,dep):
         if type(obj['format_version']) is not int or obj['format_version']!=1:fail('format_version','only version 1 supported')
     project_name(project['project_id'])
@@ -144,7 +144,7 @@ def validate(bundle):
         original_bundle=someip.normalize(bundle)
     else:
         original_bundle=copy.deepcopy(bundle)
-    from .service_model import project_bindings
+    from .service_model import project_bindings, describe
     bundle=project_bindings(original_bundle)
     library,project,dep=(bundle[k] for k in ('types','project','deployment'))
     types,order=validate_types(library)
@@ -259,6 +259,7 @@ def validate(bundle):
             if set(p)-{'queue_samples','queue_bytes','overflow'}:fail(pid,'SOME/IP policies accept only CM queue settings; configure transport per output')
         someip.validate(result,fail)
         result["bundle"]=original_bundle
+        if "ara" in dep:describe(result)
         return result
     result['qos']={iid:qos.instance_values(dep,i) for iid,i in instances.items()}
     for iid,groups in result['qos'].items():
@@ -293,6 +294,7 @@ def validate(bundle):
                     fail(iid+'.'+e['key'],'publisher/subscriber partitions do not match')
                 if matched is None:result['warnings'].append(iid+'.'+e['key']+': partition patterns require runtime DDS matching verification')
     result["bundle"]=original_bundle
+    if "ara" in dep:describe(result)
     return result
 
 def routes(model,iid):
@@ -303,6 +305,8 @@ def routes(model,iid):
             if direction=='provides':service_instance=instance['provides'][port['id']]
             else:
                 target=instance['requires'][port['id']];service_instance=model['instances'][target['instance']]['provides'][target['provided']]
+            source=iid+'/'+port['id'] if direction=='provides' else target['instance']+'/'+target['provided']
+            version=dep.get('ara',{}).get('provided_versions',{}).get(source,service['version'])
             for event in service['events']:
                 if direction=='requires' and event['id'] not in port['events']:continue
                 key=port['id']+'.'+event['name'];policy_name=instance.get('event_policies',{}).get(key,instance['policy'])
@@ -310,7 +314,7 @@ def routes(model,iid):
                 result.append({'key':key,'port':port['id'],'event':event,'direction':direction,'policy_name':policy_name,'policy':policy,
                                'qos':qos.endpoint_effective('writer' if direction=='provides' else 'reader',dep,policy),
                                'topic_qos':qos.effective('topic',policy=policy),
-                               'service_instance':service_instance,'topic':'amw/v1/'+service['id']+'/'+service['version']+'/'+service_instance+'/'+str(event['id'])})
+                               'service_instance':service_instance,'topic':'amw/v1/'+service['id']+'/'+version+'/'+service_instance+'/'+str(event['id'])})
                 if dep['binding']=='vsomeip':
                     from .someip import route_config
                     result[-1]['someip']=route_config(model,iid,port,event,direction)
@@ -319,7 +323,11 @@ def routes(model,iid):
     return result
 
 def read_bundle(path):
-    path=Path(path).resolve();project=read(path)
+    path=Path(path).resolve()
+    if path.suffix.lower()=='.arxml':
+        from .arxml import read_file
+        return read_file(path)
+    project=read(path)
     if isinstance(project,dict) and set(project)=={'types','project','deployment'}:
         return project
     # On disk: project envelope keeps semantic model and relocatable source references.

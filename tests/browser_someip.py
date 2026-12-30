@@ -27,6 +27,9 @@ try:
         page.get_by_role('button',name='新增方法').click()
         page.get_by_label('demo.Perception.check.request',exact=True).select_option('demo.Health@1.0.0')
         page.get_by_label('demo.Perception.check.response',exact=True).select_option('demo.Health@1.0.0')
+        page.locator('#someipView [data-view=serialization]').click()
+        page.get_by_label('serialization.byte_order',exact=True).select_option('little')
+        page.get_by_label('serialization.struct_length_bytes',exact=True).select_option('2')
         page.locator('#someipView [data-view=network]').click();page.get_by_label('sd.ttl',exact=True).fill('4')
         page.locator('#someipView [data-view=hosts]').click();assert page.get_by_label('local.address',exact=True).input_value()=='127.0.0.1'
         page.locator('#someipView [data-view=queues]').click();page.get_by_label('state.queue_samples',exact=True).fill('32')
@@ -42,6 +45,17 @@ try:
             assert 'Method　check' in page.locator('#dialog').inner_text()
             assert 'Field　health' in page.locator('#dialog').inner_text()
             page.locator('#araCom').set_checked(enabled)
+            if enabled:
+                page.get_by_label('demo.Perception.check 间隔').fill('25')
+                page.get_by_label('camera_rear/perception 部署版本').fill('1.2.0')
+                page.get_by_role('button',name='新增发现组').click()
+                page.get_by_label('组路径').fill('fleet/all')
+                page.get_by_label('monitor/perception',exact=True).check()
+                page.get_by_label('rear_monitor/perception',exact=True).check()
+                page.get_by_label('要求版本', exact=True).fill('invalid')
+                page.locator('#apply').click()
+                page.wait_for_function("document.querySelector('#dialog .error').textContent.includes('required_version')")
+                page.get_by_label('要求版本', exact=True).fill('1.0.0')
             page.locator('#apply').click()
             page.locator('#dialog').wait_for(state='hidden')
         toggle_ara(True)
@@ -55,7 +69,28 @@ try:
         page.locator('#apply').click()
         page.locator('#dialog').wait_for(state='hidden')
         assert not page.evaluate('model.project.service_interfaces[0].fields[0].setter')
+        cfg=page.evaluate('model.deployment.ara')
+        assert cfg['minimum_send_interval_ms']['demo.Perception.check']==25
+        assert cfg['provided_versions']['camera_rear/perception']=='1.2.0'
+        assert len(cfg['discovery_groups']['fleet/all']['ports'])==2
+        assert page.evaluate('model.deployment.someip.serialization.struct_length_bytes')==2
+        with page.expect_download() as download:
+            page.locator('#advancedTools summary').click()
+            page.locator('#exportArxml').click()
+        xml=download.value.path().read_bytes()
+        assert b'MOST-SIGNIFICANT-BYTE-LAST' in xml and b'<SOMEIP-FIELD-DEPLOYMENT>' in xml
+        before=page.evaluate('model')
+        rev=page.evaluate('revision')
+        broken=xml.replace(b'DEST="FIELD"',b'DEST="SERVICE-INTERFACE"',1)
+        page.locator('#projectFile').set_input_files(dict(name='bad.arxml',mimeType='application/xml',buffer=broken))
+        page.wait_for_function("document.getElementById('status').textContent.includes('wrong DEST')")
+        assert page.evaluate('revision')==rev and page.evaluate('model')==before
+        page.locator('#projectFile').set_input_files(dict(name='demo.arxml',mimeType='application/xml',buffer=xml))
+        page.wait_for_function(f'revision>{rev}')
+        assert page.evaluate('model')==before
+        page.locator('#undo').click()
         toggle_ara(False)
+        assert page.evaluate('!model.deployment.ara')
         assert page.evaluate("model.deployment.someip.services['demo.Perception'].methods.check.request.ref")=='demo.Health'
         for _ in range(5):page.locator('#undo').click()
         assert page.evaluate('JSON.stringify(model)')==original

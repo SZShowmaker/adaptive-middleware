@@ -90,7 +90,7 @@ python3 tests/integration.py out/build/native
 python3 tools/regression.py
 ```
 
-入口执行 Python（包括真实 HTTP 保存与并发读取）、文档、schema 同步检查，校验六个示例，生成并编译 binary、typed、vSomeIP Event、vSomeIP RPC、[ara::com 兼容接口](../project-guide/ARA_COM.md) 与 QoS 测试包，执行非网络 CTest，编译前五个包的随包手册例子。所有输出位于 `out/verification/regression/`；`summary.json` 记录提交、工作区、SDK 版本、SDK 配置文件摘要、命令、耗时和退出码，每一步有独立日志。失败返回非零并保留证据，修复后用相同命令重试，生成保护仍然生效。
+入口执行 Python（包括真实 HTTP 保存与并发读取）、文档、schema 同步检查，校验七个示例，生成并编译 binary、typed、vSomeIP Event、vSomeIP RPC、[ara::com 兼容接口](../project-guide/ARA_COM.md) （vSomeIP 和 PCB1）与 QoS 测试包，执行非网络 CTest，编译前六个包的随包手册例子。所有输出位于 `out/verification/regression/`；`summary.json` 记录提交、工作区、SDK 版本、SDK 配置文件摘要、命令、耗时和退出码，每一步有独立日志。失败返回非零并保留证据，修复后用相同命令重试，生成保护仍然生效。
 
 在允许本机通信的测试机追加真实绑定测试：
 
@@ -98,17 +98,19 @@ python3 tools/regression.py
 python3 tools/regression.py --network
 ```
 
-兼容层测试 `ara_service` 使用 vSomeIP，覆盖服务发现、持有样本、回调内退订、方法及属性调用、撤销和重新提供。CTest 的 `network` 标签包含 Fast DDS 持续流量下的接收转换失败、阻塞转换与停止、重建与查询并发，以及 SOME/IP 超时回滚/重复实例/重启和 QoS 晚加入历史。测试串行运行；Fast DDS 生命周期使用回环网卡与 Domain 166，QoS 使用示例 Domain 147/149，vSomeIP 使用示例的本机实例名。避免与其他相同契约程序同时运行。单独执行时可用 `ctest --test-dir <构建目录> -LE network --output-on-failure` 排除网络测试。
+兼容层测试 `ara_service` 使用 vSomeIP 和 PCB1，覆盖发现组、同机跨进程重复提供、间隔、持有样本、回调内退订和撤销。vSomeIP 增加方法轮询、属性处理器、取消和停止竞态，`ara_concurrent` 与 `ara_sequential` 分别验证并发和顺序分发。Python 的 `test_cm_traceability.py` 检查[条款记录](CM_TRACEABILITY.json)的编号和证据引用，实际运行结果仍需检查 CTest 日志。CTest 的 `network` 标签包含 Fast DDS 持续流量下的接收转换失败、阻塞转换与停止、重建与查询并发，以及 SOME/IP 超时回滚/重复实例/重启和 QoS 晚加入历史。测试串行运行；Fast DDS 生命周期使用回环网卡与 Domain 166，QoS 使用示例 Domain 147/149，vSomeIP 使用示例的本机实例名。避免与其他相同契约程序同时运行。单独执行时可用 `ctest --test-dir <构建目录> -LE network --output-on-failure` 排除网络测试。
 
 其中 `cm_matches` 检查就绪查询与停止重叠时的端点寿命。`fastdds_lifecycle` 保持已有订阅者在线，依次创建 10 个新 Reader，每次就绪后立即只发一个带轮次的样本，校验新订阅者收到本轮数据。失败时先检查 Domain 冲突和双方匹配，保留退出日志。
 
-单独复测 DDS 兼容接口时，在工作台打开 `examples/demo/project.cm.json`，启用服务模型的兼容接口，配置空闲 Domain、回环网卡和回环初始对端，关闭 SHM。保留 best effort 和 volatile，选择 typed、AMW1 或 PCB1，生成到独立目录。按[服务示例](../project-guide/ARA_COM.md)的 CMake 步骤替换生成目录及构建目录，启用 `AMW_BUILD_ARA_EXAMPLE`。ARM 交叉构建另按[构建指南](BUILD.md)指定工具链，在目标机携带对应动态库运行 `ara_service_test`。预期首次订阅和提供端重启后均可单次发送并取到指定帧，退出码为 0。检查实际加载的外部 SDK 和进程退出日志。同进程测试不能替代跨设备收发。
+单独复测 DDS 兼容接口时，在工作台打开 `examples/demo/ara.cm.json`，保留发现组、部署版本和发送间隔，配置空闲 Domain、回环网卡和回环初始对端，关闭 SHM。保留 best effort 和 volatile，选择 typed、AMW1 或 PCB1，生成到独立目录。按[服务示例](../project-guide/ARA_COM.md)的 CMake 步骤替换生成目录及构建目录，启用 `AMW_BUILD_ARA_EXAMPLE`。ARM 交叉构建另按[构建指南](BUILD.md)指定工具链，在目标机携带对应动态库运行 `ara_service_test`。预期首次订阅和提供端重启后均可单次发送并取到指定帧，退出码为 0。检查实际加载的外部 SDK 和进程退出日志。同进程测试不能替代跨设备收发。
 
 该脚本可接入 CI 执行器；仓库内入口不等于服务器已配置流水线。Windows、ARM 交叉编译、板端和跨机验证仍按各自指南执行，不由本机门禁推断。
 
 Schema 的公共 definitions 维护在 `schemas/bundle.schema.json`，QoS/SOME/IP/binary 定义由 Python 目录生成；`tools/update_qos_schema.py` 同步四份可独立离线使用的 schema，`--check` 也检查公共定义漂移。SDK/工具版本统一来自 `dependencies.lock.json`，Python、CMake 与生成包共享该锁定文件。UI 使用后端 catalogue 的字段、默认值和 legacy 映射，Node 测试比较每种实体及 binary/typed 的实际预览结果。
 
 ## 通信压力与服务恢复
+
+使用相同 `someip.network` 和主机 ID 的测试套件应串行运行。Linux 的网络命名空间仍可能共用文件系统中的 vSomeIP 路由锁和本机套接字。若出现 `other routing manager present`，先核对同名示例是否仍在运行，待正常退出后再复测。需要并行时在独立工程副本中指定不同的网络名并重新生成。
 
 从仓库根目录执行。Linux 需允许创建 user/network namespace，并已安装 iproute2。以下网络测试在新命名空间中启用回环，不改变宿主网卡。完整回归构建含压力测试和固定手册示例。
 
@@ -126,3 +128,24 @@ unshare --user --map-root-user --net python3 tests/someip_network.py --run --rpc
 检查回归目录下的 summary.json 和分步骤日志。cm_stress 使用四个提交线程、进程内回送绑定和 8 字节时间戳，每 250 毫秒重启，定期注入发送和回调异常。默认 CTest 运行 2 秒，命令行接受 1～86400 秒。输出每秒成功回调数、提交前到回调入口的 P50/P99 微秒数（含抛异常的回调，65535 表示该值或更高）、队列峰值和失败数。断言检查停机清空、累计统计与队列预算。压力场景包含拒绝和替换，不用于推算网络吞吐或全量消息延迟。对比时保持编译设置、负载和 CPU 环境一致。
 
 RPC 测试在两个虚拟网络节点间验证生成应用、手写 vSomeIP 对端的两个方向及提供者单独重启。预期四组通过，在 `out/verification/someip-rpc-network/result.json` 查看观察到的 SD 条目和传输层协议号、方法号、消息类型。失败时先看同目录各组日志，核对本次退出码和时间，检查命名空间支持、动态库路径和路由。未指定 --rpc 时使用原 Event 工程及独立输出目录。
+
+## 服务交换与序列化
+
+仓库根目录执行 [ARXML 示例](../project-guide/ARXML.md)，保留同一终端中的 d 变量。具备 uv 和可用的 autosar-data 0.18.1 时，独立检查 R25-11 结构与跨对象引用，并用仓库 CLI 对比第三方库重写前后的工程。此项是额外验证，工程生成和常规门禁不依赖该库。
+
+```bash
+uv run --no-project --with autosar-data==0.18.1 --with-requirements requirements.txt python tests/check_arxml.py "$d/ara.arxml"
+python3 -m unittest discover -s tests -p 'test_arxml.py'
+python3 -m unittest discover -s tests -p 'test_someip.py'
+```
+
+预期独立检查输出 AUTOSAR R25-11 OK。遇到引用错误，检查绝对路径与 DEST 类型。Python 测试覆盖模型往返、配置变更、拒绝矛盾值和 C++ 字节向量。独立检查不覆盖完整 Manifest 语义或供应商导入。
+
+在支持无特权用户和网络命名空间、已安装 iproute2 的 Linux 测试机运行以下命令。每组先准备交付包，再创建独立网络。准备失败时先检查 SDK 与构建日志，命名空间被禁用时换到允许隔离测试的机器。网络用例需预先配置 config.local.json 中的 vSomeIP SDK。
+
+```bash
+python3 tests/someip_network.py --prepare --configured
+unshare -Urn python3 tests/someip_network.py --run --configured
+```
+
+预期 generated、独立消费者、独立提供者和重启四组通过，末行报告 passed 和捕获的 SD、TCP、UDP 组合。两条命令都改用 --rpc 验证默认 RPC，均省略该选项则验证默认事件。结果限于虚拟网络。

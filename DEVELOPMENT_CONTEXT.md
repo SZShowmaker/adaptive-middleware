@@ -23,11 +23,15 @@
 
 ### 服务级接口
 
+[P4 至 P7 条款追溯](docs/development/CM_TRACEABILITY.json)关联 R25-11 CM、Core、SOME/IP 协议及 Manifest 的选定条款、测试与偏差。兼容层支持 Com 错误码、Future 续接与本地取消、最小发送间隔、三种方法调度方式、Field 处理器、版本发现组和本机排重。可写 Field 在提供前需注册 SetHandler。部署版本与发现候选在生成时确定，不能动态引入未知部署。参见 [JSON 配置](docs/reference/JSON.md#兼容接口部署策略)。已有轻量 PCB1 App 可继续关闭兼容层。
+
 工作台“服务模型”和 `project.ara_com` 共用 [服务模型与示例](docs/project-guide/ARA_COM.md)。默认保持 App API，启用时另生成服务级 Proxy、Skeleton、部分 Core 头文件及 `metadata/service-model.json`。服务声明与数字部署分离，入口为 service_model.py、ara_generate.py 和 templates/ara_runtime.h。typed、AMW1、PCB1 和 vSomeIP 支持 Event，后者另有异步 Method 与带通知的 Field。端口映射静态，订阅为会话内逻辑订阅。同进程 AMW Fast DDS 通过 Runtime::subscription_ready 检查具体 Reader 与 Writer 双向匹配，外部 Writer 仅查本地匹配。vSomeIP 同一本地应用名只并行支持一个端口会话。完整边界见 [兼容接口手册](docs/app-guide/ARA_COM.md) 与 [规范差距](docs/development/CM_GAP_ASSESSMENT.md)。
 
 ### SOME/IP 服务与恢复
 
-[配置示例](docs/project-guide/SOMEIP.md#method-与-field) 和 [应用调用](docs/app-guide/SOMEIP.md#服务发现和同步调用)覆盖生成、注册及错误边界。方法声明在部署的服务配置中，每个端口仍需 Event 或 Field 通知。Method 同步返回，Field 必须有初值和 Getter，Setter 可选。每 Runtime 一个服务端串行工作线程，客户端在途调用和服务端排队请求上限各 64。SD 可用性与订阅 ACK 分开。服务端逻辑和请求关联见 src/someip_rpc.hpp。读写使用 someip-be-v1，第三方 AP 平台待验证。
+`deployment.someip.serialization` 配置业务数值字节序、长度前缀和枚举宽度，长度始终使用网络字节序。同传输通知可共享事件组。vSomeIP 服务模型支持 [R25-11 ARXML 单文件交换](docs/project-guide/ARXML.md)，CLI、工作台和生成包共用 `tools/amw_tool/arxml.py`，依赖 AMW-1 扩展保留运行配置。运行时不读取 ARXML。示例 `examples/someip/ara.cm.json` 使用小端数值，两端应使用匹配的载荷契约。
+
+[配置示例](docs/project-guide/SOMEIP.md#method-与-field) 和 [应用调用](docs/app-guide/SOMEIP.md#服务发现和同步调用)覆盖生成、注册及错误边界。启用兼容层后，方法签名和 Field 放在服务声明中，数字标识和传输放在部署中，每个端口仍需 Event 或 Field 通知。Method 同步返回，Field 必须有初值和 Getter，Setter 可选。普通 App 每 Runtime 一个服务端串行工作线程，Skeleton 可选择并发、顺序或轮询，客户端在途调用和服务端排队请求上限各 64。SD 可用性与订阅 ACK 分开。服务端逻辑和请求关联见 src/someip_rpc.hpp。默认读写使用 someip-be-v1，第三方 AP 平台待验证。
 
 ## 代码与文档入口
 
@@ -56,7 +60,7 @@
 
 公共同步覆盖 binary、无版本类型别名、AmwKit 路径与三条文档路线；外部 SDK 配置及工具链显式传入。binary 目录精简验证包含受控包重新生成、手改拒绝和模式切换；native 三种模式手册编译、binary 隔离网络收发与订阅重启通过。端点代码和有效 QoS/路由与精简前保持一致，Windows/ARM/板端未因此重验。文档维护检查覆盖本地链接、随包手册完整性、JSON 示例校验及固定 CMake/C++ 示例。实际执行结果在提交说明中注明；设备验证只按实际发生的范围报告。
 
-工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。公开版通过外部 SDK 配置运行 Python 测试、六组 CTest 和五套随包手册示例构建，范围见[验证记录](docs/reference/SUPPORT.md)。Linux Chromium 的 10 个脚本覆盖工作台导航、保存与撤销、类型导入、通信策略和生成交付。Windows Chrome 访问 WSL 服务的检查仅覆盖界面操作，未重测 Windows 原生运行库、ARM/板端或跨机通信。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
+工程修复状态、未证实风险与可选方向见 [工程评审](docs/development/REVIEW.md)。自动门禁为 `python3 tools/regression.py`，批准的本机网络环境追加 `--network`。公开版通过外部 SDK 配置运行 Python 测试、七组 CTest 和六套随包手册示例构建，范围见[验证记录](docs/reference/SUPPORT.md)。Linux Chromium 的 10 个脚本覆盖工作台导航、保存与撤销、类型导入、通信策略和生成交付。Windows Chrome 访问 WSL 服务的检查仅覆盖界面操作，公开版此次另测 Linux 双虚拟节点和 ARXML 独立解析，未重测 Windows 原生运行库、ARM 实机或物理跨机通信。自动生成锁恢复仍未实现，CI 服务端尚未接入。候选方向见 [优化评估](docs/development/IMPROVEMENTS.md)，实施前按用户本次授权确定范围。外部业务工程与两个 build-kit 不属于普通 CM 修改范围。
 
 ## 通信监控
 

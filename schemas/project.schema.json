@@ -3205,6 +3205,67 @@
         "someip": {
           "type": "object",
           "properties": {
+            "serialization": {
+              "type": "object",
+              "properties": {
+                "byte_order": {
+                  "type": "string",
+                  "enum": [
+                    "big",
+                    "little"
+                  ],
+                  "default": "big"
+                },
+                "struct_length_bytes": {
+                  "type": "integer",
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    4
+                  ],
+                  "default": 0
+                },
+                "array_length_bytes": {
+                  "type": "integer",
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    4
+                  ],
+                  "default": 0
+                },
+                "sequence_length_bytes": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    2,
+                    4
+                  ],
+                  "default": 4
+                },
+                "string_length_bytes": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    2,
+                    4
+                  ],
+                  "default": 4
+                },
+                "enum_bytes": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    2,
+                    4
+                  ],
+                  "default": 4
+                }
+              },
+              "additionalProperties": false
+            },
             "network": {
               "type": "string",
               "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
@@ -3527,6 +3588,76 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 16777216
+            }
+          }
+        },
+        "ara": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "minimum_send_interval_ms": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600000
+              }
+            },
+            "provided_versions": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*/[A-Za-z][A-Za-z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,9})\\.(?:0|[1-9][0-9]{0,9})\\.(?:0|[1-9][0-9]{0,9})$"
+              }
+            },
+            "discovery_groups": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*/[A-Za-z][A-Za-z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ports",
+                  "required_version"
+                ],
+                "properties": {
+                  "ports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*/[A-Za-z][A-Za-z0-9_]*$"
+                    },
+                    "uniqueItems": true,
+                    "minItems": 1
+                  },
+                  "required_version": {
+                    "type": "string",
+                    "pattern": "^(?:0|[1-9][0-9]{0,9})\\.(?:0|[1-9][0-9]{0,9})\\.(?:0|[1-9][0-9]{0,9})$"
+                  },
+                  "match": {
+                    "enum": [
+                      "minimum",
+                      "exact",
+                      "any_minor"
+                    ]
+                  },
+                  "blocked_versions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:0|[1-9][0-9]{0,9})\\.(?:0|[1-9][0-9]{0,9})\\.(?:0|[1-9][0-9]{0,9})$"
+                    },
+                    "uniqueItems": true
+                  }
+                }
+              }
             }
           }
         }

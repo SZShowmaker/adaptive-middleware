@@ -1,10 +1,11 @@
 """ServiceInterface contracts and their deployment projections for the ara::com profile."""
 import copy
-from . import fastdds
+from . import fastdds, ara_policy
 from .model import fail, name, project_name
 
 # Model the notifier as a normal route only inside the existing Event backend.
 def project_bindings(bundle):
+    ara_policy.check_options(bundle)
     if not bundle['project'].get('ara_com', False):
         for service in bundle['project']['service_interfaces']:
             if 'methods' in service or 'fields' in service:
@@ -57,7 +58,8 @@ def project_bindings(bundle):
                     fail(sid+'.'+field['name'],'getter_id and setter_id must match field access')
                 service['events'].append(field)
         reserved={'FindService','StartFindService','StopFindService','OfferService','StopOfferService',
-                  'Provider','offer','clear','invoke','route_','HandleType','GetHandle','Session','Handle','Find','Start','Bind','Open',
+                  'ProcessNextMethodCall','GetServiceState','SetServiceStateChangeHandler','UnsetServiceStateChangeHandler',
+                  'ServiceStatus','Provider','offer','clear','invoke','route_','HandleType','GetHandle','Session','Handle','Find','Start','Bind','Open',
                   parts[-1]+'Proxy',parts[-1]+'Skeleton'}
         reserved.update(method+'Output' for method in methods)
         for symbol in [e['name'] for e in service['events']]+list(methods):
@@ -90,5 +92,5 @@ def describe(model):
                     remote=model['instances'][target['instance']]
                     required.append(dict(entry,identifier=remote['provides'][target['provided']],
                                          notifications=p['events'],source=target['instance']+'/'+target['provided']))
-    return dict(profile='amw-ara-com-r25-11-subset',interfaces=b['project']['service_interfaces'],
-                provided_instances=provided,required_instances=required)
+    return ara_policy.annotate(dict(profile='amw-ara-com-r25-11-subset',interfaces=b['project']['service_interfaces'],
+                provided_instances=provided,required_instances=required), b['deployment'])

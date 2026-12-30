@@ -24,7 +24,7 @@ struct State {
     std::atomic<int> matched{0};
     std::atomic<bool> available{false};
 };
-class Binding final:public NetworkBinding, public std::enable_shared_from_this<Binding> {
+class Binding final:public ServiceBinding, public std::enable_shared_from_this<Binding> {
 public:
     Config config;
     TypeRegistry registry;
@@ -52,10 +52,18 @@ public:
         return it != required_ports.end() && it->second->available;
     }
     Result call(const std::string& key,const std::any& input,std::any& reply,std::chrono::milliseconds timeout) override {
+        return call_cancellable(key,input,reply,timeout,nullptr);
+    }
+    Result call_cancellable(const std::string& key,const std::any& input,std::any& reply,
+                            std::chrono::milliseconds timeout,const std::atomic<bool>* cancelled) override {
         auto port = required_ports.find(key.substr(0,key.find('.')));
         if (port == required_ports.end()) return {Code::invalid_configuration,key};
-        return rpc.call(key,input,reply,timeout,port->second->available);
+        return rpc.call(key,input,reply,timeout,port->second->available,cancelled);
     }
+    void configure_service(MethodDispatch mode, const CallIntervals& intervals) override {
+        rpc.configure(mode, intervals);
+    }
+    bool process_next_method_call() override { return rpc.poll(); }
     void cancel_calls() noexcept override {rpc.cancel();}
     void activate(const Handlers& handlers) override {
         {std::lock_guard<std::mutex> lock(applications_mutex);
@@ -78,15 +86,13 @@ public:
         app=vsomeip::runtime::get()->create_application(config.application,file.string());
         if(!app||!app->init())throw std::runtime_error("vSomeIP initialization failed");
         rpc.setup(app,config,registry,handlers,fields);
+        using Group=std::tuple<uint16_t,uint16_t,uint16_t>;
+        std::map<Group,std::vector<std::shared_ptr<State>>> offered_groups;
         for(auto& item:states){
             auto s=item.second;const auto r=s->route;
             const auto reliability=r.reliable?vsomeip::reliability_type_e::RT_RELIABLE:vsomeip::reliability_type_e::RT_UNRELIABLE;
             if(r.publication){
-                app->register_subscription_handler(r.service,r.instance,r.group,vsomeip::subscription_handler_sec_t([s](vsomeip::client_t client,const vsomeip_sec_client_t*,const std::string&,bool subscribed){
-                    std::lock_guard<std::mutex> lock(s->mutex);
-                    if(subscribed)s->subscribers.insert(client);else s->subscribers.erase(client);
-                    s->matched=static_cast<int>(s->subscribers.size());return true;
-                }));
+                offered_groups[{r.service,r.instance,r.group}].push_back(s);
             } else {
                 app->request_event(r.service,r.instance,r.event,{r.group},r.getter?vsomeip::event_type_e::ET_FIELD:vsomeip::event_type_e::ET_EVENT,reliability);
                 app->register_subscription_status_handler(r.service,r.instance,r.group,r.event,[s](vsomeip::service_t,vsomeip::instance_t,vsomeip::eventgroup_t,vsomeip::event_t,uint16_t error){s->matched=(error==0&&s->available)?1:0;},true);
@@ -107,13 +113,31 @@ public:
                 });
             }
         }
+        for(const auto& [key,members]:offered_groups){
+            auto [service,instance,group]=key;
+            app->register_subscription_handler(service,instance,group,vsomeip::subscription_handler_sec_t(
+                [states=members](vsomeip::client_t client,const vsomeip_sec_client_t*,const std::string&,bool subscribed){
+                    for(const auto& s:states){
+                        std::lock_guard<std::mutex> lock(s->mutex);
+                        if(subscribed)s->subscribers.insert(client);else s->subscribers.erase(client);
+                        s->matched=static_cast<int>(s->subscribers.size());
+                    }
+                    return true;
+                }));
+        }
         std::set<std::pair<uint16_t,uint16_t>> readers;
         for(const auto& item:states){const auto r=item.second->route;
             if(!r.publication&&readers.emplace(r.service,r.instance).second)
                 app->register_availability_handler(r.service,r.instance,[this](vsomeip::service_t service,vsomeip::instance_t instance,bool available){
+                    std::set<std::pair<uint16_t,uint8_t>> groups;
                     for(const auto& entry:states){const auto& s=entry.second;const auto& r=s->route;
-                        if(!r.publication&&r.service==service&&r.instance==instance){s->available=available;if(!available)s->matched=0;else app->subscribe(r.service,r.instance,r.group,r.major);}
+                        if(!r.publication&&r.service==service&&r.instance==instance){
+                            s->available=available;
+                            if(!available)s->matched=0;
+                            else groups.emplace(r.group,r.major);
+                        }
                     }
+                    for(auto [group,major]:groups)app->subscribe(service,instance,group,major);
                     if (!available) rpc.lost(service,instance);
                 },r.major,r.minor);
         }

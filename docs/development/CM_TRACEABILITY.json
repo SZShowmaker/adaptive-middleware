@@ -1,0 +1,622 @@
+{
+  "release": "R25-11",
+  "specifications": {
+    "CM": "https://www.autosar.org/fileadmin/standards/R25-11/AP/AUTOSAR_AP_SWS_CommunicationManagement.pdf",
+    "CORE": "https://www.autosar.org/fileadmin/standards/R25-11/AP/AUTOSAR_AP_SWS_Core.pdf",
+    "SOMEIP": "https://www.autosar.org/fileadmin/standards/R25-11/FO/AUTOSAR_FO_PRS_SOMEIPProtocol.pdf",
+    "MANI": "https://www.autosar.org/fileadmin/standards/R25-11/AP/AUTOSAR_AP_TPS_ManifestSpecification.pdf"
+  },
+  "evidence": "docs/reference/SUPPORT.md#服务级兼容接口",
+  "gate": "tools/regression.py --network",
+  "platform": "Linux x64 with external SDKs, isolated loopback and virtual nodes. See SUPPORT.md for per-profile evidence.",
+  "records": [
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_10432",
+        "SWS_CM_11329",
+        "SWS_CM_11334",
+        "SWS_CM_11335",
+        "SWS_CORE_90023"
+      ],
+      "scope": "Com 错误域标识、名称、错误码和附加值",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#GetComErrorDomain",
+        "tests/ara_service_test.cpp#code.SupportData",
+        "tests/ara_service_test.cpp#kInstanceIDNotResolvable"
+      ],
+      "limitation": "仅实现 Com 域。保留运行时错误详情，MakeErrorCode 缺少 constexpr。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_11327",
+        "SWS_CM_11333",
+        "SWS_CM_00193",
+        "SWS_CM_00195"
+      ],
+      "scope": "结果、就绪查询和类型化异常",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#failed.is_ready",
+        "tests/ara_service_test.cpp#ComException",
+        "tests/ara_service_test.cpp#GetResult"
+      ],
+      "limitation": "未实现完整 Core 异常和违约体系。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00197",
+        "SWS_CORE_00331"
+      ],
+      "scope": "then 接收 Result 并展开 Result、Future，丢弃尚未执行的回调",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#before.then",
+        "tests/ara_service_test.cpp#dropped",
+        "tests/ara_service_test.cpp#chain.get"
+      ],
+      "limitation": "每个续接使用一个异步任务。无 executor 重载和通用错误域。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00194"
+      ],
+      "scope": "销毁调用 Future 后释放在途等待，迟到响应按请求号隔离",
+      "binding": "vSomeIP",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "src/cm.cpp",
+        "src/someip_rpc.hpp"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#cancelled.wait_for",
+        "tests/ara_service_test.cpp#slow.wait"
+      ],
+      "limitation": "本地取消按 5 ms 检查，已发出的请求仍可能在远端执行。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00703",
+        "SWS_CM_00707"
+      ],
+      "scope": "借样配额、满额停止和归还",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#held = nullptr",
+        "tests/ara_service_test.cpp#GetFreeSampleCount"
+      ],
+      "limitation": "仅检验未启用 E2E 时的取样与配额，不保证预分配。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00138",
+        "SWS_CM_00139"
+      ],
+      "scope": "两种事件发送共享间隔，失败不启动计时",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "tools/amw_tool/ara_generate.py",
+        "tools/amw_tool/ara_policy.py"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#invalid.objects",
+        "tests/ara_service_test.cpp#server.frame.Send(Frame{}).Error",
+        "tests/test_service_model.py#test_opt_in_only"
+      ],
+      "limitation": "起点为 CM 入队成功，无法证明网络实际发包间隔。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00143",
+        "SWS_CM_00144"
+      ],
+      "scope": "Field.Update 独立计时与拒绝",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "tools/amw_tool/ara_generate.py"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#server.health.Update({true, 12})",
+        "tests/test_service_model.py#test_opt_in_only"
+      ],
+      "limitation": "仅监测提供后的显式 Update，以入队为准，初值与 Set 通知不计入。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00822",
+        "SWS_CM_00823",
+        "SWS_CM_00824",
+        "SWS_CM_00825",
+        "SWS_CM_00826",
+        "SWS_CM_00827"
+      ],
+      "scope": "客户端 Method、Get 和 Set 分键限速，错误通过 Future 返回",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "tools/amw_tool/ara_generate.py",
+        "src/someip_rpc.hpp"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#client.check({true, 42})",
+        "tests/ara_service_test.cpp#client.health.Get().GetResult().Error",
+        "tests/ara_service_test.cpp#client.health.Set({true, 10})",
+        "tests/test_service_model.py#test_opt_in_only"
+      ],
+      "limitation": "以 SDK send 返回为准，未实现 Fire & Forget，未验证物理链路间隔。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00301",
+        "SWS_CM_10411",
+        "SWS_CM_10306"
+      ],
+      "scope": "事件并发、事件顺序、显式轮询",
+      "binding": "vSomeIP",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "src/someip_rpc.hpp",
+        "src/vsomeip_binding.cpp"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#exercise_dispatch",
+        "tests/ara_service_test.cpp#service.peak",
+        "tests/ara_service_test.cpp#Mode::kPoll"
+      ],
+      "limitation": "并发固定两个工作线程，未覆盖 E2E 模式限制。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00199",
+        "SWS_CM_10307",
+        "SWS_CM_10339"
+      ],
+      "scope": "调用线程处理一条方法或属性访问请求，空队列返回 false",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "src/cm.cpp",
+        "src/someip_rpc.hpp"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#rear.ProcessNextMethodCall",
+        "tests/ara_service_test.cpp#rear.caller"
+      ],
+      "limitation": "错误模式返回 false，未接入标准 violation 机制。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00128",
+        "SWS_CM_00129"
+      ],
+      "scope": "提供前检查通知初值和可写属性处理器",
+      "binding": "vSomeIP",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "tools/amw_tool/ara_generate.py"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#kFieldValueNotInitialized",
+        "tests/ara_service_test.cpp#kFieldSetHandlerNotSet"
+      ],
+      "limitation": "仅含通知且具有 Getter 的 Field。"
+    },
+    {
+      "stage": "P4",
+      "clauses": [
+        "SWS_CM_00114",
+        "SWS_CM_00116",
+        "SWS_CM_10412",
+        "SWS_CM_10413",
+        "SWS_CM_10415"
+      ],
+      "scope": "注册 Getter 和 Setter，回送及通知均使用有效值",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "tools/amw_tool/ara_generate.py",
+        "src/someip_rpc.hpp"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#RegisterGetHandler",
+        "tests/ara_service_test.cpp#RegisterSetHandler",
+        "tests/ara_service_test.cpp#set.get().code",
+        "tests/ara_service_test.cpp#sample->code == 9"
+      ],
+      "limitation": "无 executor 重载。应用处理器返回的领域错误未建模。"
+    },
+    {
+      "stage": "P5",
+      "clauses": [
+        "SWS_CM_10452",
+        "SWS_CM_00118"
+      ],
+      "scope": "端口和发现组的零、一、多实例解析与解析失败",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/ara_policy.py",
+        "tools/amw_tool/ara_generate.py"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#ResolveInstanceIDs",
+        "tests/ara_service_test.cpp#fleet/blocked",
+        "tests/ara_service_test.cpp#ids->size() == 2",
+        "tests/test_service_model.py#test_deployment_rejections"
+      ],
+      "limitation": "以 AMW 端口和逻辑标识映射，未导入 Manifest。"
+    },
+    {
+      "stage": "P5",
+      "clauses": [
+        "SWS_CM_00622",
+        "SWS_CM_00623",
+        "SWS_CM_00124",
+        "SWS_CM_00125",
+        "SWS_CM_10382"
+      ],
+      "scope": "快照、集合变化通知、回调内取消与重复取消",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/ara_generate.py",
+        "tools/amw_tool/templates/ara_runtime.h"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#exercise_discovery",
+        "tests/ara_service_test.cpp#visible == 3",
+        "tests/ara_service_test.cpp#StopFindService(*watch)",
+        "tests/ara_service_test.cpp#cancelled = true"
+      ],
+      "limitation": "候选端口静态确定，快照最多轮询约 500 ms，10 ms 内的变化可能被合并。"
+    },
+    {
+      "stage": "P5",
+      "clauses": [
+        "SWS_CM_01071",
+        "SWS_CM_01072",
+        "SWS_CM_01073",
+        "SWS_CM_01074",
+        "SWS_CM_01075",
+        "SWS_CM_10491"
+      ],
+      "scope": "Proxy 状态与服务重现",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "tools/amw_tool/ara_generate.py"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#client.GetServiceState",
+        "tests/ara_service_test.cpp#state == State::kNotAvailable",
+        "tests/ara_service_test.cpp#state == State::kAvailable",
+        "tests/ara_service_test.cpp#UnsetServiceStateChangeHandler"
+      ],
+      "limitation": "恢复验证限 PCB1 本机匹配。未验证第三方服务或路由宿主重启。"
+    },
+    {
+      "stage": "P5",
+      "clauses": [
+        "SWS_CM_00102"
+      ],
+      "scope": "重复提供返回成功且不授予发布权，同进程和 Linux 子进程排重",
+      "binding": "vSomeIP + Fast DDS PCB1",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/ara_policy.py",
+        "tools/amw_tool/templates/ara_runtime.h"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#execl",
+        "tests/ara_service_test.cpp#other.frame.Send",
+        "tests/ara_service_test.cpp#duplicate.frame.Send",
+        "tests/ara_service_test.cpp#duplicate.OfferService"
+      ],
+      "limitation": "按 DDS Domain 或 SOME/IP network 隔离，Linux 限同一网络命名空间内的兼容 Skeleton。未感知真实 VLAN 或远端重复服务。"
+    },
+    {
+      "stage": "P5",
+      "clauses": [
+        "SWS_CM_00811",
+        "SWS_CM_00814",
+        "SWS_CM_00815"
+      ],
+      "scope": "停止时禁止新分发并等待在途回调，幂等撤销",
+      "binding": "vSomeIP",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/templates/ara_runtime.h",
+        "src/cm.cpp",
+        "src/someip_rpc.hpp"
+      ],
+      "tests": [
+        "tests/ara_service_test.cpp#stop.wait_for",
+        "tests/ara_service_test.cpp#rear.StopOfferService",
+        "tests/ara_service_test.cpp#rear.ProcessNextMethodCall"
+      ],
+      "limitation": "在服务方法外发起停止，未覆盖所有调度竞态。"
+    },
+    {
+      "stage": "P5",
+      "clauses": [
+        "SWS_CM_00202",
+        "SWS_CM_10202"
+      ],
+      "scope": "按部署版本筛选最低、精确、任意次版本和排除清单",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/ara_policy.py",
+        "tools/amw_tool/someip.py",
+        "tools/amw_tool/model.py",
+        "tools/amw_tool/ara_generate.py"
+      ],
+      "tests": [
+        "tests/test_service_model.py#test_version_filter",
+        "tests/test_service_model.py#test_deployment_rejections",
+        "tests/ara_service_test.cpp#fleet/new",
+        "tests/ara_service_test.cpp#fleet/blocked"
+      ],
+      "limitation": "仅实现发现组的配置筛选。未解析真实 Offer 的版本清单或实现通配 Find 报文，DDS 复用筛选规则属于工程扩展。"
+    },
+    {
+      "stage": "P5",
+      "clauses": [
+        "SWS_CM_09004",
+        "SWS_CM_11006"
+      ],
+      "scope": "AUTOSAR DDS 服务公告和标准发现",
+      "binding": "Fast DDS",
+      "status": "deferred",
+      "implementation": [],
+      "tests": [],
+      "limitation": "PCB1 继续按既有 Topic 匹配，无 AUTOSAR DDS-SD 公告。"
+    },
+    {
+      "stage": "P6",
+      "clauses": [
+        "SWS_CM_10172",
+        "PRS_SOMEIP_00759",
+        "PRS_SOMEIP_00369"
+      ],
+      "scope": "数值字节序可配，长度固定为网络序",
+      "binding": "vSomeIP",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/someip_generate.py",
+        "include/amw/cm/someip_codec.hpp",
+        "tools/amw_tool/someip.py"
+      ],
+      "tests": [
+        "tests/test_someip.py#test_generated_nested_codec",
+        "tests/someip_codec_test.cpp#little.end_length",
+        "tests/someip_network.py#--configured"
+      ],
+      "limitation": "全工程统一编码，独立对端使用 vSomeIP，未覆盖异构 AP 协议栈。"
+    },
+    {
+      "stage": "P6",
+      "clauses": [
+        "PRS_SOMEIP_00079",
+        "PRS_SOMEIP_00370",
+        "PRS_SOMEIP_00712"
+      ],
+      "scope": "结构体前缀与递归成员顺序",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/someip_generate.py",
+        "include/amw/cm/someip_codec.hpp",
+        "tools/amw_tool/someip.py"
+      ],
+      "tests": [
+        "tests/test_someip.py#test_generated_nested_codec"
+      ],
+      "limitation": "严格匹配结构体长度，无跨版本追加成员和 TLV。"
+    },
+    {
+      "stage": "P6",
+      "clauses": [
+        "PRS_SOMEIP_00089",
+        "PRS_SOMEIP_00090",
+        "PRS_SOMEIP_00091",
+        "PRS_SOMEIP_00095",
+        "PRS_SOMEIP_00002"
+      ],
+      "scope": "动态 UTF-8 字符串的 BOM、字节数与结束符",
+      "binding": "vSomeIP",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/someip_generate.py",
+        "include/amw/cm/someip_codec.hpp",
+        "tools/amw_tool/someip.py"
+      ],
+      "tests": [
+        "tests/test_someip.py#test_generated_nested_codec",
+        "tests/someip_codec_test.cpp#utf8"
+      ],
+      "limitation": "限 UTF-8 动态字符串。"
+    },
+    {
+      "stage": "P6",
+      "clauses": [
+        "PRS_SOMEIP_00376",
+        "PRS_SOMEIP_00377",
+        "PRS_SOMEIP_00001",
+        "PRS_SOMEIP_00944",
+        "PRS_SOMEIP_00099"
+      ],
+      "scope": "动态数组和定长数组的字节前缀与边界",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/someip_generate.py",
+        "include/amw/cm/someip_codec.hpp",
+        "tools/amw_tool/someip.py"
+      ],
+      "tests": [
+        "tests/test_someip.py#test_generated_nested_codec",
+        "tests/test_someip.py#test_encoding_bounds_and_shared_group"
+      ],
+      "limitation": "每维按配置编码，不接受超出当前声明的元素。"
+    },
+    {
+      "stage": "P6",
+      "clauses": [
+        "PRS_SOMEIP_00705"
+      ],
+      "scope": "枚举按无符号值传输并验证范围",
+      "binding": "vSomeIP",
+      "status": "subset",
+      "implementation": [
+        "tools/amw_tool/someip_generate.py",
+        "include/amw/cm/someip_codec.hpp",
+        "tools/amw_tool/someip.py"
+      ],
+      "tests": [
+        "tests/test_someip.py#test_generated_nested_codec",
+        "tests/test_someip.py#test_encoding_bounds_and_shared_group"
+      ],
+      "limitation": "从零连续编号，支持 8、16、32 位。"
+    },
+    {
+      "stage": "P6",
+      "clauses": [
+        "SWS_CM_10291"
+      ],
+      "scope": "服务 ID 和通知高位转换",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/arxml.py",
+        "tools/amw_tool/someip.py",
+        "src/vsomeip_binding.cpp"
+      ],
+      "tests": [
+        "tests/test_arxml.py#test_native_service_and_wire_edits",
+        "tests/someip_network.py#notification_protocols"
+      ],
+      "limitation": "只核对 ID 与线上通知，未覆盖报文全部字段。"
+    },
+    {
+      "stage": "P7",
+      "clauses": [
+        "TPS_MANI_03040",
+        "TPS_MANI_03042",
+        "TPS_MANI_03043",
+        "TPS_MANI_03044",
+        "TPS_MANI_03050",
+        "TPS_MANI_03051",
+        "TPS_MANI_03057"
+      ],
+      "scope": "服务与部署版本、事件、方法、属性、协议映射",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/arxml.py",
+        "tools/amw_tool/service_model.py"
+      ],
+      "tests": [
+        "tests/test_arxml.py#test_roundtrip_and_generated_artifact",
+        "tests/test_arxml.py#test_native_service_and_wire_edits"
+      ],
+      "limitation": "AMW-1 单文件子集，方法为一入一出，属性读写与通知使用相同传输。"
+    },
+    {
+      "stage": "P7",
+      "clauses": [
+        "TPS_MANI_03041"
+      ],
+      "scope": "事件组与通知映射",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/arxml.py",
+        "tools/amw_tool/someip.py",
+        "src/vsomeip_binding.cpp"
+      ],
+      "tests": [
+        "tests/test_arxml.py#test_roundtrip_and_generated_artifact",
+        "tests/test_someip.py#test_encoding_bounds_and_shared_group"
+      ],
+      "limitation": "每个通知仅归属一个组，同组传输一致。"
+    },
+    {
+      "stage": "P7",
+      "clauses": [
+        "TPS_MANI_03101",
+        "TPS_MANI_03103",
+        "TPS_MANI_03104",
+        "TPS_MANI_03117"
+      ],
+      "scope": "全局转换属性映射到服务元素",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/arxml.py"
+      ],
+      "tests": [
+        "tests/test_arxml.py#test_native_service_and_wire_edits",
+        "tests/test_arxml.py#test_reject_inconsistent_exchange"
+      ],
+      "limitation": "仅全局默认参数。定长与动态数组宽度不同时依赖 SDG，不提供逐成员覆盖。"
+    },
+    {
+      "stage": "P7",
+      "clauses": [
+        "TPS_MANI_03000",
+        "TPS_MANI_03059"
+      ],
+      "scope": "提供、需求服务实例及端口映射",
+      "binding": "vSomeIP",
+      "status": "partial",
+      "implementation": [
+        "tools/amw_tool/arxml.py"
+      ],
+      "tests": [
+        "tests/test_arxml.py#test_roundtrip_and_generated_artifact",
+        "tests/test_arxml.py#test_native_service_and_wire_edits",
+        "tests/check_arxml.py#check_references"
+      ],
+      "limitation": "AMW 扩展保留运行期网络与实例拓扑，未覆盖完整 MachineDesign、执行清单和通配发现。"
+    }
+  ]
+}

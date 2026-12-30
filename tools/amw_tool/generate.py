@@ -112,6 +112,9 @@ def emit(model,root):
     if model['bundle']['project'].get('ara_com'):
         from .ara_generate import emit as emit_ara
         emit_ara(model,root)
+        if 'someip' in model:
+            from .arxml import export
+            write(root/'metadata/service-model.arxml',export(model))
 
 def _emit_apps(model,root):
     from .fastdds import binary

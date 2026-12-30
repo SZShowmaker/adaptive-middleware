@@ -9,7 +9,7 @@
 1. [启动环境](project-guide/START.md)：Python 与外部 SDK 准备、首次启动、编译前提。
 2. [配置工程](project-guide/GUI.md)：工程菜单、数据流总览、应用消息表、类型搜索、部署实例和保存。
 3. 按项目组件配置通信：[Fast DDS 与 QoS](project-guide/FAST_DDS.md)或 [SOME/IP](project-guide/SOMEIP.md)，需要请求应答或可读写状态时看 [Method 与 Field](project-guide/SOMEIP.md#method-与-field)。
-4. 可选 [服务模型和 ara::com 接口](project-guide/ARA_COM.md)，配置 Event、Method、Field 和提供、需求端口。
+4. 可选 [服务模型和 ara::com 接口](project-guide/ARA_COM.md)，配置 Event、Method、Field、发送间隔和版本发现组。vSomeIP 服务工程还可[选择载荷编码](project-guide/SOMEIP.md#配置载荷编码)和[交换 ARXML](project-guide/ARXML.md)。
 5. [生成与交付](project-guide/DELIVERY.md)：区分源配置、草稿、快照和交付包，交给应用团队。
 
 [通信监控](project-guide/MONITOR.md)说明如何订阅工程消息、查看字段和独立运行。
@@ -60,5 +60,7 @@
 | Gen | Fast DDS typed 模式使用的代码生成器；binary 和 vSomeIP 不调用它。 |
 
 命令若未另行声明，均在中间件仓库根目录执行。`/path/to/...`、示例设备地址等均需换成本机实际值；应用手册明确使用应用工程或 AmwKit 作为工作目录。
+
+[CM 条款追溯](development/CM_TRACEABILITY.json) 与 [条款状态说明](development/CM_GAP_ASSESSMENT.md#条款追溯) 覆盖 P4 至 P7 的适用边界和测试入口。
 
 维护入口：[自动回归](development/TESTING.md#自动回归入口)；草稿持久化：[一致性与恢复](project-guide/GUI.md#草稿保存的一致性)。

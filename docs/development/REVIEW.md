@@ -55,4 +55,4 @@
 
 ## 5. 验证结果
 
-本机回归覆盖 Python、六套 CTest、五套随包手册示例、文档和 schema 同步。CM 的异常恢复与资源验证、SOME/IP 的隔离网络验证和各平台边界见 [支持范围](../reference/SUPPORT.md)。复现步骤见 [验证方法](TESTING.md)。原始日志与构建结果保存在忽略的 out/verification/ 下。
+本机回归覆盖 Python、七套 CTest、六套随包手册示例、文档和 schema 同步。CM 的异常恢复与资源验证、SOME/IP 的隔离网络验证和各平台边界见 [支持范围](../reference/SUPPORT.md)。复现步骤见 [验证方法](TESTING.md)。原始日志与构建结果保存在忽略的 out/verification/ 下。

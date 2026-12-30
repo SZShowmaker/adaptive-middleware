@@ -1,0 +1,118 @@
+{
+  "format_version": 1,
+  "binding": "fastdds",
+  "fastdds": {
+    "payload_mode": "binary",
+    "codec": "pcb1",
+    "max_payload_bytes": 1048576
+  },
+  "transport": {
+    "domain": 89,
+    "shared_memory": false,
+    "interface_address": "",
+    "peers": [
+      "127.0.0.1"
+    ]
+  },
+  "policies": {
+    "state": {
+      "queue_samples": 16,
+      "queue_bytes": 4194304,
+      "overflow": "discard_oldest",
+      "reliability": "best_effort",
+      "durability": "volatile",
+      "history_depth": 16,
+      "max_blocking_ms": 20
+    }
+  },
+  "instances": [
+    {
+      "id": "camera_front",
+      "app": "producer",
+      "provides": {
+        "perception": "front"
+      },
+      "requires": {},
+      "policy": "state"
+    },
+    {
+      "id": "camera_rear",
+      "app": "producer",
+      "provides": {
+        "perception": "rear"
+      },
+      "requires": {},
+      "policy": "state"
+    },
+    {
+      "id": "monitor",
+      "app": "consumer",
+      "provides": {},
+      "requires": {
+        "perception": {
+          "instance": "camera_front",
+          "provided": "perception"
+        }
+      },
+      "policy": "state"
+    },
+    {
+      "id": "recorder",
+      "app": "consumer",
+      "provides": {},
+      "requires": {
+        "perception": {
+          "instance": "camera_front",
+          "provided": "perception"
+        }
+      },
+      "policy": "state"
+    },
+    {
+      "id": "rear_monitor",
+      "app": "consumer",
+      "provides": {},
+      "requires": {
+        "perception": {
+          "instance": "camera_rear",
+          "provided": "perception"
+        }
+      },
+      "policy": "state"
+    }
+  ],
+  "ara": {
+    "minimum_send_interval_ms": {
+      "demo.Perception.frame": 120
+    },
+    "provided_versions": {
+      "camera_rear/perception": "1.2.0"
+    },
+    "discovery_groups": {
+      "fleet/all": {
+        "ports": [
+          "monitor/perception",
+          "rear_monitor/perception"
+        ],
+        "required_version": "1.0.0"
+      },
+      "fleet/new": {
+        "ports": [
+          "monitor/perception",
+          "rear_monitor/perception"
+        ],
+        "required_version": "1.1.0"
+      },
+      "fleet/blocked": {
+        "ports": [
+          "monitor/perception",
+          "rear_monitor/perception"
+        ],
+        "required_version": "1.1.0",
+        "blocked_versions": [
+          "1.2.0"
+        ]
+      }
+    }
+  }
+}

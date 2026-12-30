@@ -10,8 +10,13 @@ using Data = std::vector<uint8_t>;
 using Msg = std::shared_ptr<vsomeip::message>;
 using Kind = vsomeip::message_type_e;
 int main(int argc, char **argv) {
-    if (argc != 3)
+    if (argc != 3 && argc != 4)
         return 2;
+    // Independent fixed byte vectors for Health. Structure lengths are big endian in both modes.
+    const bool configured = argc == 4 && std::string(argv[3]) == "configured";
+    auto health = [configured](uint8_t flag, uint8_t code) {
+        return configured ? Data{0, 5, flag, code, 0, 0, 0} : Data{flag, 0, 0, 0, code};
+    };
     bool provider = std::string(argv[1]) == "provider";
     auto runtime = vsomeip::runtime::get();
     auto app = runtime->create_application(provider ? "camera_front" : "monitor", argv[2]);
@@ -33,7 +38,7 @@ int main(int argc, char **argv) {
                              nullptr, vsomeip::reliability_type_e::RT_RELIABLE);
             app->offer_event(service, instance, field, {2}, vsomeip::event_type_e::ET_FIELD, 0ms, false, true,
                              nullptr, vsomeip::reliability_type_e::RT_UNRELIABLE);
-            app->notify(service, instance, field, payload({1, 0, 0, 0, 7}));
+            app->notify(service, instance, field, payload(health(1, 7)));
             app->offer_service(service, instance, 1, 0);
         } else
             app->request_service(service, instance, 1, 0);
@@ -60,11 +65,11 @@ int main(int argc, char **argv) {
             if (msg->get_message_type() != Kind::MT_REQUEST)
                 return;
             auto response = runtime->create_response(msg);
-            if (id == 1 && data == Data{0, 0, 0, 0, 42})
-                data = {1, 0, 0, 0, 43};
+            if (id == 1 && data == health(0, 42))
+                data = health(1, 43);
             else if (id == 2 && data.empty())
-                data = current == 7 ? Data{1, 0, 0, 0, 7} : Data{0, 0, 0, 0, 8};
-            else if (id == 3 && data == Data{0, 0, 0, 0, 8}) {
+                data = current == 7 ? health(1, 7) : health(0, 8);
+            else if (id == 3 && data == health(0, 8)) {
                 current = 8;
                 app->notify(service, instance, field, payload(data));
             } else {
@@ -75,9 +80,9 @@ int main(int argc, char **argv) {
             app->send(response);
         } else {
             if (id == field && msg->get_message_type() == Kind::MT_NOTIFICATION) {
-                if (data == Data{0, 0, 0, 0, 8})
+                if (data == health(0, 8))
                     notified = 8;
-                else if (data == Data{1, 0, 0, 0, 7})
+                else if (data == health(1, 7))
                     notified = 7;
                 else
                     ++errors;
@@ -90,8 +95,8 @@ int main(int argc, char **argv) {
             }
             if (msg->get_message_type() != Kind::MT_RESPONSE ||
                 msg->get_return_code() != vsomeip::return_code_e::E_OK ||
-                !((id == 1 && data == Data{1, 0, 0, 0, 43}) || (id == 2 && data == Data{1, 0, 0, 0, 7}) ||
-                  (id == 3 && data == Data{0, 0, 0, 0, 8})))
+                !((id == 1 && data == health(1, 43)) || (id == 2 && data == health(1, 7)) ||
+                  (id == 3 && data == health(0, 8))))
                 ++errors;
         }
         ++replies;
@@ -118,14 +123,14 @@ int main(int argc, char **argv) {
         };
         if (!wait([&] { return available && notified == 7; }))
             ++errors;
-        request(3, {2, 0, 0, 0, 9});
+        request(3, health(2, 9));
         if (!wait([&] { return malformed.load(); }))
             ++errors;
         request(2, {});
         if (!wait([&] { return replies == 1; }))
             ++errors;
-        request(1, {0, 0, 0, 0, 42});
-        request(3, {0, 0, 0, 0, 8});
+        request(1, health(0, 42));
+        request(3, health(0, 8));
         if (!wait([&] { return replies == 3 && notified == 8; }))
             ++errors;
     }

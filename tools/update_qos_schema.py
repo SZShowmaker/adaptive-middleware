@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from amw_tool.ara_policy import SCHEMA as ARA_SCHEMA
 from amw_tool.someip import SCHEMA as SOMEIP_SCHEMA
 from amw_tool.fastdds import SCHEMA as FASTDDS_SCHEMA
 from amw_tool.qos import scoped_schema, GROUP_SCOPES, ENDPOINT_SCOPES
@@ -34,6 +35,7 @@ def main():
             'type':'object','properties':{k:{'$ref':'#/definitions/reference'} for k in ('request','response')},
             'required':['request','response'],'additionalProperties':False}}
         definitions['deployment']['properties']['binding']={'enum':['fastdds','vsomeip']}
+        definitions['deployment']['properties']['ara']=ARA_SCHEMA
         definitions['deployment']['properties']['someip']=SOMEIP_SCHEMA
         definitions['deployment']['properties']['fastdds']=FASTDDS_SCHEMA
         definitions['policy']['required']=[]

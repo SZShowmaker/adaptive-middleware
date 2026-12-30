@@ -38,6 +38,8 @@ struct Field {
 class Rpc {
     struct Operation {
         Method method;
+        std::chrono::milliseconds minimum{};
+        std::optional<std::chrono::steady_clock::time_point> last;
         Codec input, output;
         MethodHandler handler;
         std::shared_ptr<Field> field;
@@ -59,7 +61,9 @@ class Rpc {
     std::deque<Job> work;
     std::mutex mutex;
     std::condition_variable changed, ready;
-    std::thread worker;
+    MethodDispatch mode{MethodDispatch::sequential};
+    CallIntervals intervals;
+    std::vector<std::thread> workers;
     bool closing{};
     size_t queued{}, budget{}, limit{};
     static constexpr size_t max_calls = 64;
@@ -90,10 +94,15 @@ class Rpc {
         if (!op.field) {
             out = op.output.pack(op.handler(input), limit);
         } else if (op.method.request_type.empty()) {
-            std::lock_guard<std::mutex> lock(op.field->mutex);
-            out = op.field->value;
+            auto result = op.handler ? op.handler(input) : std::any{};
+            if (result.has_value())
+                out = op.output.pack(result, limit);
+            else {
+                std::lock_guard<std::mutex> lock(op.field->mutex);
+                out = op.field->value;
+            }
         } else {
-            out = op.output.pack(input, limit);
+            out = op.output.pack(op.handler ? op.handler(input) : input, limit);
             op.field->update(app, out);
         }
         auto response = vsomeip::runtime::get()->create_response(msg);
@@ -102,22 +111,22 @@ class Rpc {
         response->set_payload(data);
         app->send(response);
     }
-    void process() {
-        for (;;) {
-            std::unique_lock<std::mutex> lock(mutex);
+    bool dispatch(bool wait) {
+        std::unique_lock<std::mutex> lock(mutex);
+        if (wait)
             ready.wait(lock, [&] { return closing || !work.empty(); });
-            if (closing)
-                return;
-            auto job = std::move(work.front());
-            work.pop_front();
-            queued -= job.bytes;
-            lock.unlock();
-            try {
-                serve(*job.operation, job.request);
-            } catch (...) {
-                error(job.request, Return::E_NOT_OK);
-            }
+        if (closing || work.empty())
+            return false;
+        auto job = std::move(work.front());
+        work.pop_front();
+        queued -= job.bytes;
+        lock.unlock();
+        try {
+            serve(*job.operation, job.request);
+        } catch (...) {
+            error(job.request, Return::E_NOT_OK);
         }
+        return true;
     }
     void receive(const Operation &op, const Message &msg) {
         auto kind = msg->get_message_type();
@@ -156,6 +165,13 @@ class Rpc {
     }
 
   public:
+    void configure(MethodDispatch dispatch, const CallIntervals &limits) {
+        mode = dispatch;
+        intervals = limits;
+    }
+    bool poll() {
+        return mode == MethodDispatch::poll && dispatch(false);
+    }
     void setup(Application application, const Config &config, const TypeRegistry &types,
                const Handlers &handlers, std::map<std::string, std::shared_ptr<Field>> &fields) {
         app = std::move(application);
@@ -174,11 +190,13 @@ class Rpc {
                 throw std::invalid_argument("duplicate operation " + m.key);
             auto &op = entry->second;
             op.method = m;
+            if (auto limit = intervals.find(m.key); limit != intervals.end())
+                op.minimum = limit->second;
             op.field = std::move(field);
             if (!m.request_type.empty())
                 op.input = types.at(m.request_type);
             op.output = types.at(m.response_type);
-            if (m.provider && !op.field)
+            if (m.provider && (!op.field || handlers.count(m.key)))
                 op.handler = required(m.key);
             server |= m.provider;
             app->register_message_handler(m.service, m.instance, m.id, [this, &op](const Message &msg) {
@@ -209,11 +227,18 @@ class Rpc {
                      r.publication, r.reliable},
                     field);
         }
-        if (server)
-            worker = std::thread([this] { process(); });
+        if (server && mode != MethodDispatch::poll) {
+            const int count = mode == MethodDispatch::concurrent ? 2 : 1;
+            for (int i = 0; i < count; ++i)
+                workers.emplace_back([this] {
+                    while (dispatch(true)) {
+                    }
+                });
+        }
     }
     Result call(const std::string &key, const std::any &input, std::any &output,
-                std::chrono::milliseconds timeout, const std::atomic<bool> &available) {
+                std::chrono::milliseconds timeout, const std::atomic<bool> &available,
+                const std::atomic<bool> *cancelled) {
         const auto deadline = std::chrono::steady_clock::now() + timeout;
         auto it = operations.find(key);
         if (it == operations.end() || it->second.method.provider)
@@ -239,6 +264,8 @@ class Rpc {
         std::unique_lock<std::mutex> lock(mutex);
         if (closing)
             return {Code::not_running, key};
+        if (cancelled && *cancelled)
+            return {Code::not_running, key};
         if (!available)
             return {Code::unavailable, key};
         if (std::chrono::steady_clock::now() >= deadline)
@@ -246,7 +273,11 @@ class Rpc {
         if (pending.size() >= max_calls)
             return {Code::queue_full, key};
         // vSomeIP assigns client/session during send. A fast response must see the entry.
+        if (op.last && std::chrono::steady_clock::now() - *op.last < op.minimum)
+            return {Code::minimum_interval, key};
         app->send(msg);
+        if (op.minimum.count())
+            op.last = std::chrono::steady_clock::now();
         auto [slot, ok] = pending.emplace(msg->get_request(), &p);
         if (!ok) {
             slot->second->code = Code::transport_error;
@@ -254,13 +285,21 @@ class Rpc {
             return {Code::transport_error, "duplicate request id"};
         }
         try {
-            changed.wait_until(lock, deadline, [&] { return closing || p.reply || p.code != Code::ok; });
+            auto done = [&] { return closing || p.reply || p.code != Code::ok; };
+            if (!cancelled)
+                changed.wait_until(lock, deadline, done);
+            else {
+                // Only cancellable proxy calls need to recheck the future's lifetime.
+                while (!done() && !*cancelled && std::chrono::steady_clock::now() < deadline)
+                    changed.wait_until(lock, std::min(deadline, std::chrono::steady_clock::now() +
+                                                                    std::chrono::milliseconds(5)));
+            }
         } catch (...) {
             pending.erase(slot);
             throw;
         }
         pending.erase(slot);
-        if (closing)
+        if (closing || (cancelled && *cancelled))
             return {Code::not_running, key};
         if (p.code != Code::ok)
             return {p.code, key};
@@ -298,8 +337,9 @@ class Rpc {
     }
     void stop() {
         cancel();
-        if (worker.joinable())
-            worker.join();
+        for (auto &worker : workers)
+            if (worker.joinable())
+                worker.join();
     }
 };
 } // namespace amw::cm::someip::detail

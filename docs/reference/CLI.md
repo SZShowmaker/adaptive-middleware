@@ -4,10 +4,12 @@
 
 以下命令在本仓库根目录、已安装 Python/jsonschema 的环境执行。Linux 入口是 `./amw`，Windows 是 `.\amw.ps1`；SDK 与 typed 所需 Java/Gen 由本机配置提供。Windows 原生完整生成链尚未验收，Windows C++ 构建/运行另行记录。
 
-## 1. 五个命令分别做什么
+## 1. 命令和产物
 
 | 命令 | 作用 | 成功后得到什么 |
 |---|---|---|
+| export-arxml | `--project` 指定 vSomeIP 服务工程，`--output` 指定新 .arxml 文件。 | [R25-11 单文件交换](../project-guide/ARXML.md) |
+| import-arxml | `--input` 指定 AMW-1 ARXML，`--output` 指定新 .amw.json 文件。 | 校验后的完整工程包 |
 | doctor | 检查配置中的 三平台 SDK 版本/架构/许可及 Gen 版本，并运行 Java 调用 Gen。 | 输出检查信息，不生成文件。 |
 | validate | 读取工程，检查 JSON 格式、类型引用、连接、部署与所支持的策略兼容性。 | 输出 valid 和类型/App/实例数量。它不调用 Gen，也不证明生成代码一定能编译。 |
 | generate | 先校验，生成业务接口，并打包公共模块及三平台 SDK。 | 完整 AmwKit 交付目录。 |
@@ -20,8 +22,8 @@
 
 | 参数 | 哪些命令接受 | 默认值或说明 |
 |---|---|---|
-| --config | 全部命令 | 默认仓库根目录 config.local.json，可显式指定其他本地配置。validate 接受该参数，但实际校验不读取本地工具配置。 |
-| --project | validate / generate / build / gui | 仓库的 examples/demo/project.cm.json。必须是工程入口文件。 |
+| --config | doctor / validate / generate / build / gui | 默认仓库根目录 config.local.json，可显式指定其他本地配置。validate 接受该参数，但实际校验不读取本地工具配置。 |
+| --project | validate / generate / build / gui | 仓库的 examples/demo/project.cm.json。可用 JSON 工程入口或 AMW-1 .arxml 文件。 |
 | --output | generate / build | 默认按模型的工程 ID 使用仓库 out/delivery/<工程ID>/AmwKit；显式指定时使用该目录本身。目标应不存在，或是本工具此前完整生成的目录。 |
 | --build-dir | build | 仓库的 out/build/native。换编译器、目标平台时换构建目录。 |
 | --build-type | build | Debug；还可选 Release、RelWithDebInfo。 |
@@ -62,4 +64,4 @@ GUI 默认草稿为 `out/editor/<工程ID>/`，生成目录为 `out/delivery/<�
 
 生成过程可追踪信息保存在 generation-manifest.json，包括模型、模板、JAR 摘要、三平台编译器要求以及全部生成/随包文件摘要。它用于核对生成批次，不是程序运行时读取的网络配置文件。
 
-工程参数 `--project` 可指向包含类型、工程和部署的完整 `.amw.json` 或带文件引用的 `project.cm.json`。运行期订阅命令见[通信监控](../project-guide/MONITOR.md)。
+工程参数 `--project` 可指向包含类型、工程和部署的完整 `.amw.json` 或带文件引用的 `project.cm.json`，也可加载 [AMW-1 交换文件](../project-guide/ARXML.md)。运行期订阅命令见[通信监控](../project-guide/MONITOR.md)。

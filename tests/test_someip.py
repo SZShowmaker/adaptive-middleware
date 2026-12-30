@@ -76,6 +76,55 @@ golden[3]=99;bool bad=false;try{sw::Decoder invalid(golden.data(),golden.size())
 ''')
             subprocess.run(['c++','-std=c++17','-I'+str(ROOT/'include'),'-I'+str(root/'generated'),str(root/'probe.cpp'),'-o',str(root/'probe')],check=True,capture_output=True)
             subprocess.run([str(root/'probe')],check=True,capture_output=True)
+            b['deployment']['someip']['serialization'].update(byte_order='little',struct_length_bytes=2,
+                sequence_length_bytes=2,string_length_bytes=1,enum_bytes=1,array_length_bytes=1)
+            emit(validate(b),root)
+            (root/'probe.cpp').write_text(r'''#include "someip_wire.hpp"
+#include <cassert>
+using namespace amw_generated;
+template<class T> void check(T& v,std::vector<uint8_t> expected) {
+    sw::Encoder out(99); encode(out,v); assert(out.data==expected);
+    T copy{}; sw::Decoder in(expected.data(),expected.size()); decode(in,copy); in.finish();
+    sw::Encoder second(99); encode(second,copy); assert(second.data==expected);
+    for(size_t n=0;n<expected.size();++n) {
+        try { sw::Decoder short_input(expected.data(),n); decode(short_input,copy); assert(false); }
+        catch(const std::invalid_argument&) {}
+    }
+    for(int delta:{-1,1}){
+        auto bad=expected; bad[1]+=delta; bad.push_back(0);
+        try { sw::Decoder wrong_block(bad.data(),bad.size()); decode(wrong_block,copy); assert(false); }
+        catch(const std::invalid_argument&) {}
+    }
+}
+int main(){
+    wire_All v; v.mode=wire_Mode::Ready; v.name="A"; v.matrix={{{-1,2},{3,4}}}; v.names={"B"};
+    check(v,{0,26,1,5,239,187,191,65,0,10,4,255,255,2,0,4,3,0,4,0,0,6,5,239,187,191,66,0});
+    demo_Frame frame{};frame.frame_id=0x01020304;frame.speed=1;frame.objects.push_back({5,2});
+    check(frame,{0,24,4,3,2,1,0,0,0,0,0,0,128,63,0,10,0,8,5,0,0,0,0,0,0,64});
+}
+''')
+            subprocess.run(['c++','-std=c++17','-I'+str(ROOT/'include'),'-I'+str(root/'generated'),str(root/'probe.cpp'),'-o',str(root/'probe')],check=True)
+            subprocess.run([str(root/'probe')],check=True)
+
+    def test_encoding_bounds_and_shared_group(self):
+        profile=self.bundle['deployment']['someip']['serialization']
+        for key,val in [('byte_order','native'),('struct_length_bytes',1),('sequence_length_bytes',1),
+                        ('enum_bytes',True),('enum_bytes',1.0),('string_length_bytes',0)]:
+            with self.subTest(key=key),self.assertRaises(ModelError):
+                old=profile[key]
+                profile[key]=val
+                try:validate(self.bundle)
+                finally:profile[key]=old
+        profile['string_length_bytes']=1
+        with self.assertRaisesRegex(ModelError,'string_length_bytes'):
+            max_size(dict(kind='string',max_length=252),{},profile)
+        profile['enum_bytes']=1
+        with self.assertRaisesRegex(ModelError,'enum_bytes'):
+            max_size(dict(ref='Mode',version='1'),{('Mode','1'):dict(kind='enum',enumerators=list(range(257)))},profile)
+        self.bundle['deployment']['someip']['services']['demo.Perception']['events']['2'].update(transport='tcp',eventgroup_id=1)
+        for service in configuration(validate(self.bundle),'monitor')['services']:
+            self.assertEqual(service['eventgroups'],[{'eventgroup':1,'events':[32769,32770]}])
+
     def test_payload_lengths(self):
         m=validate(self.bundle)
         self.assertEqual(max_size({'kind':'string','max_length':10},m['types']),18)

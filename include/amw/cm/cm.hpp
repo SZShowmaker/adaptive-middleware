@@ -22,7 +22,8 @@ enum class Code {
     invalid_configuration,
     unavailable,
     timeout,
-    remote_error
+    remote_error,
+    minimum_interval
 };
 struct Result {
     Code code{Code::ok};
@@ -100,6 +101,16 @@ class NetworkBinding {
     virtual std::shared_ptr<Writer> writer(const Event &) = 0;
     virtual std::shared_ptr<Reader> reader(const Event &, Receive) = 0;
 };
+// Optional RPC extension. Keep the existing NetworkBinding vtable and event-only bindings intact.
+enum class MethodDispatch { poll, concurrent, sequential };
+using CallIntervals = std::map<std::string, std::chrono::milliseconds>;
+class ServiceBinding : public NetworkBinding {
+  public:
+    virtual void configure_service(MethodDispatch, const CallIntervals&) = 0;
+    virtual bool process_next_method_call() = 0;
+    virtual Result call_cancellable(const std::string&, const std::any&, std::any&,
+                                    std::chrono::milliseconds, const std::atomic<bool>*) = 0;
+};
 using BindingFactory = std::function<std::shared_ptr<NetworkBinding>()>;
 class Endpoint;
 class PublisherBase {
@@ -144,6 +155,10 @@ class Runtime {
     Result call(const std::string& key, const std::any& request, std::any& reply,
                 std::chrono::milliseconds timeout);
     Result start();
+    Result call_cancellable(const std::string& key, const std::any& request, std::any& reply,
+                            std::chrono::milliseconds timeout, const std::atomic<bool>* cancelled);
+    Result start_service(MethodDispatch, const CallIntervals&);
+    bool process_next_method_call();
     void request_stop();
     Result stop();
     Metrics metrics(const std::string &key) const;

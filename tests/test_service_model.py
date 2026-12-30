@@ -59,6 +59,7 @@ class ServiceModelTest(unittest.TestCase):
             validate(self.bundle)
 
     def test_read_only_field_only(self):
+        self.bundle['deployment'].pop('ara')
         s = self.bundle['project']['service_interfaces'][0]
         d = self.bundle['deployment']['someip']['services']['demo.Perception']
         s['events'].clear()
@@ -96,3 +97,71 @@ class ServiceModelTest(unittest.TestCase):
         b['project']['service_interfaces'][0]['methods'] = self.bundle['project']['service_interfaces'][0]['methods']
         with self.assertRaisesRegex(ModelError, 'vSomeIP'):
             validate(b)
+
+    def test_version_filter(self):
+        from amw_tool.model import routes
+        from amw_tool.someip import methods
+        for binding in ('someip', 'demo'):
+            bundle = load_project(ROOT / f'examples/{binding}/ara.cm.json')['bundle']
+            policy = bundle['deployment']['ara']
+            group = policy['discovery_groups']['fleet/all']
+            group['ports'].reverse()
+            for match, requested, expected in [
+                ('minimum','1.1.0',['rear_monitor/perception']),
+                ('minimum','2.0.0',[]),
+                ('exact','1.0.0',['monitor/perception']),
+                ('any_minor','1.7.0',group['ports']),
+                ('any_minor','0.0.0',[]),
+            ]:
+                group.update(match=match, required_version=requested)
+                model = validate(bundle)
+                contract = describe(model)
+                self.assertEqual(contract['discovery_groups']['fleet/all']['selected'], expected)
+                self.assertEqual(contract['discovery_groups']['fleet/blocked']['selected'], [])
+            for iid in ('camera_rear', 'rear_monitor'):
+                for route in routes(model, iid):
+                    if binding == 'demo':
+                        self.assertIn('/1.2.0/rear/', route['topic'])
+                    else:
+                        self.assertEqual(route['someip']['minor'], 2)
+                        self.assertEqual(next(methods(model, iid))['minor'], 2)
+
+    def test_deployment_rejections(self):
+        for change in (
+            lambda cfg: cfg.update(minimum_send_interval_ms={'demo.Perception.health.get': -1}),
+            lambda cfg: cfg.update(minimum_send_interval_ms={'demo.Perception.check': True}),
+            lambda cfg: cfg.update(minimum_send_interval_ms={'demo.Perception.frame.set': 10}),
+            lambda cfg: cfg.update(provided_versions={'monitor/perception':'1.0.0'}),
+            lambda cfg: cfg.update(provided_versions={'camera_front/perception':'2.0.0'}),
+            lambda cfg: cfg.update(provided_versions={'camera_front/perception':'1.0.1'}),
+            lambda cfg: cfg['discovery_groups']['fleet/all'].update(ports=['missing/port']),
+            lambda cfg: cfg['discovery_groups']['fleet/all'].update(ports=['monitor/perception','recorder/perception']),
+            lambda cfg: cfg['discovery_groups']['fleet/all'].update(match='invalid'),
+            lambda cfg: cfg['discovery_groups']['fleet/all'].update(blocked_versions=['1.4294967295.0']),
+            lambda cfg: cfg['discovery_groups'].update({'monitor/perception':cfg['discovery_groups']['fleet/all']}),
+            lambda cfg: cfg['discovery_groups'].update({'a/b"':cfg['discovery_groups']['fleet/all']}),
+        ):
+            b = copy.deepcopy(self.bundle)
+            change(b['deployment']['ara'])
+            with self.subTest(line=change.__code__.co_firstlineno), self.assertRaises(ModelError):
+                validate(b)
+
+    def test_opt_in_only(self):
+        from amw_tool.model import routes
+        bundle = load_project(ROOT / 'examples/demo/ara.cm.json')['bundle']
+        bundle['project'].pop('ara_com')
+        with self.assertRaisesRegex(ModelError, 'ara_com'):
+            validate(bundle)
+        bundle['deployment'].pop('ara')
+        baseline = validate(bundle)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            emit(baseline, root)
+            self.assertFalse((root/'generated/ara').exists())
+            self.assertFalse((root/'metadata/service-model.json').exists())
+        bundle['project']['ara_com'] = True
+        model = validate(bundle)
+        self.assertEqual(describe(model)['minimum_send_interval_ms'], {})
+        self.assertEqual(describe(model)['discovery_groups'], {})
+        for iid in model['instances']:
+            self.assertEqual(routes(model,iid), routes(baseline,iid))

@@ -12,16 +12,19 @@ from amw_tool.model import load_project,validate
 from amw_tool.cli import save_bundle,configuration
 from amw_tool.generate import generate
 OUT=ROOT/'out/verification/someip-network';BUILD=OUT/'build';DELIVERY=OUT/'AmwKit'
-def prepare(rpc):
+def prepare(rpc,configured):
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'prepare-netns').write_text(os.readlink('/proc/self/ns/net'))
     b=load_project(ROOT/'examples/someip'/('rpc.cm.json' if rpc else 'project.cm.json'))['bundle'];s=b['deployment']['someip']
     s['network']='amw_network_test';s['hosts']={'provider':{'address':'10.251.0.1','routing':'camera_front'},'consumer':{'address':'10.251.0.2','routing':'monitor'}}
     for i in b['deployment']['instances']:s['instances'][i['id']]['host']='provider' if i['app']=='producer' else 'consumer'
+    if configured:
+        s['serialization'].update(byte_order='little',struct_length_bytes=2,sequence_length_bytes=2,
+                                  enum_bytes=1,string_length_bytes=1)
     save_bundle(OUT/'project',b);generate(validate(b),DELIVERY,configuration())
     subprocess.run(['cmake','-S',str(ROOT),'-B',str(BUILD),'-DAMW_GENERATED_DIR='+str(DELIVERY),'-DAMW_BUILD_DEMO='+('OFF' if rpc else 'ON'),'-DAMW_BUILD_RPC_EXAMPLE='+('ON' if rpc else 'OFF'),'-DCMAKE_BUILD_TYPE=Debug'],check=True)
     subprocess.run(['cmake','--build',str(BUILD),'--parallel','4'],check=True)
-def run(rpc):
+def run(rpc,configured):
     if os.readlink('/proc/self/ns/net')==(OUT/'prepare-netns').read_text():raise RuntimeError('Run only inside a disposable network namespace using unshare')
     links=json.loads(subprocess.check_output(['ip','-j','link'],text=True))
     if any(x['ifname'] not in ('lo','tunl0','sit0') or 'UP' in x['flags'] for x in links):raise RuntimeError('Expected a fresh namespace with only inactive kernel default interfaces')
@@ -74,6 +77,7 @@ def run(rpc):
         processes=[];files=[]
         try:
             for index,args in enumerate([consumer,producer]):
+                if configured and args[0]=='someip_rpc_peer':args=[*args,'configured']
                 f=(OUT/(label+str(len(files))+'.log')).open('w');files.append(f)
                 processes.append(subprocess.Popen([*(peer if index==0 else []),str(BUILD/args[0]),*map(str,args[1:])],stdout=f,stderr=f,env=env,cwd=OUT));time.sleep(.3)
             for p in processes:
@@ -108,9 +112,11 @@ def run(rpc):
         done.set();thread.join();sock.close();peer_namespace.terminate();peer_namespace.wait(timeout=5)
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);mode=parser.add_mutually_exclusive_group(required=True);mode.add_argument('--prepare',action='store_true');mode.add_argument('--run',action='store_true');parser.add_argument('--rpc',action='store_true',help='use RPC/Field example and independent peer')
+    parser.add_argument('--configured',action='store_true',help='RPC with little endian scalars and 16-bit network-order struct lengths')
     a=parser.parse_args()
+    if a.configured:a.rpc=True
     if a.rpc:
-        OUT=ROOT/'out/verification/someip-rpc-network'
+        OUT=ROOT/'out/verification'/('someip-configured-network' if a.configured else 'someip-rpc-network')
         BUILD=OUT/'build'
         DELIVERY=OUT/'AmwKit'
-    prepare(a.rpc) if a.prepare else run(a.rpc)
+    prepare(a.rpc,a.configured) if a.prepare else run(a.rpc,a.configured)

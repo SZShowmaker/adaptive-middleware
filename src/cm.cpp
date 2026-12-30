@@ -230,6 +230,13 @@ class Runtime::Impl {
     Handlers handlers;
     std::condition_variable idle;
     size_t calls{};
+    struct CallGuard {
+        Impl& impl;
+        ~CallGuard() {
+            std::lock_guard<std::mutex> lock(impl.activation);
+            if (!--impl.calls) impl.idle.notify_all();
+        }
+    };
     // Under activation, running gates new users. Release the lock while the SDK drains.
     void shutdown() {
         if (!binding) return;
@@ -304,6 +311,10 @@ bool Runtime::available(const std::string& port) const {
 }
 Result Runtime::call(const std::string& key, const std::any& request, std::any& reply,
                      std::chrono::milliseconds timeout) {
+    return call_cancellable(key, request, reply, timeout, nullptr);
+}
+Result Runtime::call_cancellable(const std::string& key, const std::any& request, std::any& reply,
+                                  std::chrono::milliseconds timeout, const std::atomic<bool>* cancelled) {
     if (active_runtime == impl_.get()) return {Code::would_deadlock, "RPC from own callback"};
     if (timeout.count() <= 0 || timeout > std::chrono::hours(24))
         return {Code::invalid_configuration, "invalid RPC timeout"};
@@ -312,18 +323,31 @@ Result Runtime::call(const std::string& key, const std::any& request, std::any& 
         if (!impl_->running) return {Code::not_running, key};
         ++impl_->calls;
     }
-    struct Guard {
-        Impl& impl;
-        ~Guard() {
-            std::lock_guard<std::mutex> lock(impl.activation);
-            if (!--impl.calls) impl.idle.notify_all();
+    Impl::CallGuard guard{*impl_};
+    try {
+        if (cancelled) {
+            if (auto* service = dynamic_cast<ServiceBinding*>(impl_->binding.get()))
+                return service->call_cancellable(key, request, reply, timeout, cancelled);
         }
-    } guard{*impl_};
-    try { return impl_->binding->call(key, request, reply, timeout); }
+        return impl_->binding->call(key, request, reply, timeout);
+    }
     catch (const std::exception& e) { return {Code::transport_error, e.what()}; }
     catch (...) { return {Code::transport_error, "binding threw during RPC"}; }
 }
+bool Runtime::process_next_method_call() {
+    {
+        std::lock_guard<std::mutex> lock(impl_->activation);
+        if (!impl_->running) return false;
+        ++impl_->calls;
+    }
+    Impl::CallGuard guard{*impl_};
+    auto* service = dynamic_cast<ServiceBinding*>(impl_->binding.get());
+    return service && service->process_next_method_call();
+}
 Result Runtime::start() {
+    return start_service(MethodDispatch::sequential, {});
+}
+Result Runtime::start_service(MethodDispatch dispatch, const CallIntervals& intervals) {
     if (active_runtime == impl_.get())
         return {Code::would_deadlock, "start from callback"};
     std::lock_guard<std::mutex> lock(impl_->lifecycle);
@@ -384,6 +408,10 @@ Result Runtime::start() {
                 std::lock_guard<std::mutex> el(e->mutex);
                 e->reader = std::move(r);
             }
+        }
+        if (dispatch != MethodDispatch::sequential || !intervals.empty()) {
+            if (auto* service = dynamic_cast<ServiceBinding*>(impl_->binding.get()))
+                service->configure_service(dispatch, intervals);
         }
         impl_->binding->activate(impl_->handlers);
         {

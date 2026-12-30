@@ -47,17 +47,21 @@
 
 ## 与外部应用约定载荷
 
-`metadata/someip-contract.json` 列出本包所有端点的 ID、服务版本、UDP/TCP、端口、类型与最大长度，`metadata/someip.effective.json` 是补全默认值后的配置。对端需匹配 `someip-be-v1`：
+`metadata/someip-contract.json` 列出本包所有端点的 ID、服务版本、UDP/TCP、端口、类型与最大长度，`metadata/someip.effective.json` 是补全默认值后的配置。对端需匹配完整的 profile 参数。以下为未指定序列化配置时的 `someip-be-v1`。
 
 | 类型 | 线上编码 |
 |---|---|
 | 定宽整数 | 大端、固定宽度；有符号数为二进制补码 |
 | bool | 1 字节，严格为 0/1 |
 | float32 / float64 | IEEE 754，大端；业务校验拒绝 NaN/Infinity |
-| enum | 大端有符号 32 位；枚举值为 JSON 列表从 0 开始的序号 |
+| enum | 大端无符号 32 位；枚举值为 JSON 列表从 0 开始的序号 |
 | struct | 按 JSON fields 数组顺序递归串接；无长度前缀，无对齐填充；field.id 不参与排序 |
 | 定长数组 | 连续元素，无长度前缀 |
 | sequence | 大端 uint32 元素区域字节数，然后连续元素；不是元素数量 |
 | string | 大端 uint32 后续字节数，UTF-8 BOM `EF BB BF` + UTF-8 内容 + `00`；长度包含 BOM/NUL，类型 max_length 只限制内容字节数 |
+
+`someip-configured-v1` 以随包契约中的参数覆盖上表。byte_order 决定多字节整数、浮点和枚举的顺序。enum_bytes 指定枚举宽度。struct_length_bytes、array_length_bytes、sequence_length_bytes、string_length_bytes 分别指定结构体、每一维定长数组、动态数组、字符串的前缀宽度。0 表示省略，限结构体和定长数组。其余宽度为 1、2 或 4 字节。长度始终为大端，值为紧随其后的内容字节数，包括内部前缀，不计自身。没有自动探测。
+
+例如示例中的小端布尔和 uint32 结构体带 2 字节前缀，值 true、42 编为 `00 05 01 2A 00 00 00`。如对端报错，先逐项核对契约，再检查 SD、组号和端口。一个事件组内可包含同一种传输的多个通知，SD 按组订阅，应用按事件接收。
 
 解码拒绝非法枚举、非法 UTF-8、越界长度、截断和多余字节。不同序列化布局需双方先协调，本版不自动适配其他厂商默认编码。本实现不声明完整 AUTOSAR AP 符合性，不包含安全、E2E 或 DDS 桥接。
