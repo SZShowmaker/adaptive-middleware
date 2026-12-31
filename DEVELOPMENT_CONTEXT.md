@@ -23,7 +23,7 @@
 
 ### 服务级接口
 
-Proxy 回调在内部互斥锁外执行。回调跨线程取样遇到忙碌订阅时返回 0，外部控制线程注销处理器或停止查找时等待在途回调结束。订阅队列弱引用会话，接收线程不会因释放队列而销毁 Runtime。Linux x64 的 PCB1 和 vSomeIP 已验证跨回调取样、重复停止查找和会话释放，见[兼容接口验证](docs/reference/SUPPORT.md#服务级兼容接口)。
+Proxy 回调在内部互斥锁外执行。同一 Proxy 的通知串行，业务线程在调用线程取样，可与其他订阅及服务状态通知并发。跨回调取样遇到忙碌订阅时 `GetNewSamples` 返回 0，扩展接口 `GetNewSamplesWithStatus` 返回 `kBusy`。接收通知异常且仍有待取样本时按 100 毫秒至 1 秒退避重试，可查 `GetReceiveHandlerFailureCount`。外部控制线程注销处理器或停止查找时等待在途回调结束。订阅队列弱引用会话，接收线程不会因释放队列而销毁 Runtime。Linux x64 的 PCB1 和 vSomeIP 已验证跨回调取样、重复停止查找和会话释放，见[兼容接口验证](docs/reference/SUPPORT.md#服务级兼容接口)。
 
 [P4 至 P7 条款追溯](docs/development/CM_TRACEABILITY.json)关联 R25-11 CM、Core、SOME/IP 协议及 Manifest 的选定条款、测试与偏差。兼容层支持 Com 错误码、Future 续接与本地取消、最小发送间隔、三种方法调度方式、Field 处理器、版本发现组和本机排重。可写 Field 在提供前需注册 SetHandler。部署版本与发现候选在生成时确定，不能动态引入未知部署。参见 [JSON 配置](docs/reference/JSON.md#兼容接口部署策略)。已有轻量 PCB1 App 可继续关闭兼容层。
 

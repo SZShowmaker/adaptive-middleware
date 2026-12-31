@@ -15,6 +15,7 @@ using namespace std::chrono_literals;
 using ara::com::ComErrc;
 using ara::com::InstanceIdentifier;
 using Mode = ara::com::MethodCallProcessingMode;
+using ara::com::SampleTakeStatus;
 using ara::com::SubscriptionState;
 using ara::core::InstanceSpecifier;
 using Proxy = demo::proxy::PerceptionProxy;
@@ -196,6 +197,8 @@ void exercise_inboxes() {
                 until([&] { return entered == 2; });
                 other.UnsetReceiveHandler();
                 other.UnsetSubscriptionStateChangeHandler();
+                auto busy = other.GetNewSamplesWithStatus([](auto) { assert(false); });
+                assert(busy && busy->count == 0 && busy->status == SampleTakeStatus::kBusy);
                 assert(other.GetNewSamples([](auto) { assert(false); }).Value() == 0);
                 ++finished;
                 until([&] { return finished == 2; });
@@ -206,7 +209,22 @@ void exercise_inboxes() {
     std::thread first([&] { take(a, b); });
     take(b, a);
     first.join();
-    assert(a.GetNewSamples([](auto v) { assert(*v == 2); }).Value() == 1);
+    auto ignore = [](auto) { assert(false); };
+    assert(a.GetNewSamplesWithStatus(ignore, 0)->status == SampleTakeStatus::kZeroLimit);
+    auto taken = a.GetNewSamplesWithStatus([](auto v) { assert(*v == 2); });
+    assert(taken && taken->count == 1 && taken->status == SampleTakeStatus::kTaken);
+    assert(a.GetNewSamplesWithStatus(ignore)->status == SampleTakeStatus::kEmpty);
+    a.Unsubscribe();
+    assert(!a.GetNewSamplesWithStatus(ignore) && !a.GetNewSamples(ignore));
+    assert(a.Subscribe(1));
+    ara::com::SamplePtr<const int> held;
+    sendA(std::make_shared<int>(3), {});
+    assert(a.GetNewSamples([&](auto v) { held = std::move(v); }).Value() == 1);
+    sendA(std::make_shared<int>(4), {});
+    auto full = a.GetNewSamplesWithStatus(ignore);
+    assert(full && full->count == 0 && full->status == SampleTakeStatus::kQuotaExhausted);
+    held.Reset();
+    assert(a.GetNewSamples([](auto v) { assert(*v == 4); }).Value() == 1);
     try {
         b.GetNewSamples([](auto v) {
             assert(*v == 2);
@@ -215,7 +233,7 @@ void exercise_inboxes() {
         assert(false);
     } catch (const std::runtime_error &) {
     }
-    assert(a.GetFreeSampleCount() == 2 && b.GetFreeSampleCount() == 2);
+    assert(a.GetFreeSampleCount() == 1 && b.GetFreeSampleCount() == 2);
     sendB(std::make_shared<long>(3), {});
     sendB(std::make_shared<long>(4), {});
     auto n = b.GetNewSamples([&](auto v) {
@@ -226,6 +244,69 @@ void exercise_inboxes() {
     });
     assert(n && *n == 1);
     assert(b.GetNewSamples([](auto v) { assert(*v == 5); }).Value() == 1);
+}
+
+// Drive the real inbox without a polling thread so expiry, reentry and handler
+// changes can be checked without relying on the speed of the test host.
+void exercise_receive_retry() {
+    using namespace ara::com::detail;
+    auto session = std::make_shared<Session>();
+    auto send = listener<int>(*session, "event", false, 3);
+    Event<int> event;
+    event.bind(session, "event");
+    auto channel = std::any_cast<std::shared_ptr<Channel<int>>>(session->channels.at("event"));
+    auto box = channel->sinks.front().lock();
+    box->ready = [] { return true; };
+    assert(event.Subscribe(3));
+    auto pump = event.pump();
+    unsigned calls = 0;
+    event.SetSubscriptionStateChangeHandler([](auto) { throw std::runtime_error("state"); });
+    event.SetReceiveHandler([&] {
+        if (++calls == 1)
+            assert(event.GetNewSamples([](auto v) { assert(*v == 1); }, 1).Value() == 1);
+        throw std::runtime_error("receive");
+    });
+    for (int i : {1, 2})
+        send(std::make_shared<int>(i), {});
+    // Even a throwing state handler must leave the receive notification runnable.
+    for (auto delay : {100ms, 200ms, 400ms, 800ms, 1000ms, 1000ms}) {
+        box->retry.due = std::chrono::steady_clock::now();
+        pump();
+        assert(box->retry.delay == delay && box->changed);
+        assert(event.GetReceiveHandlerFailureCount() == calls);
+        box->retry.due = std::chrono::steady_clock::now() + 1h;
+        pump();
+        assert(event.GetReceiveHandlerFailureCount() == calls);
+    }
+    assert(calls == 6);
+    event.SetReceiveHandler([&] {
+        assert(event.GetNewSamples([](auto v) { assert(*v == 2); }).Value() == 1);
+        throw 1; // Nothing left to retry.
+    });
+    pump();
+    assert(!box->changed && box->retry.delay == 0ms && event.GetReceiveHandlerFailureCount() == 7);
+    bool received = false;
+    event.SetReceiveHandler([&] {
+        event.SetReceiveHandler([&] { received = true; });
+        throw 2;
+    });
+    send(std::make_shared<int>(3), {});
+    pump();
+    assert(box->retry.delay == 0ms);
+    pump();
+    assert(received);
+    event.SetReceiveHandler([&] {
+        event.Unsubscribe();
+        assert(event.Subscribe(3));
+        send(std::make_shared<int>(4), {});
+        throw 3;
+    });
+    pump();
+    assert(box->retry.delay == 0ms && box->changed);
+    event.UnsetReceiveHandler();
+    pump();
+    assert(event.GetNewSamples([](auto v) { assert(*v == 4); }).Value() == 1);
+    assert(event.GetReceiveHandlerFailureCount() == 9);
 }
 
 void exercise_inbox_lifetime() {
@@ -319,26 +400,38 @@ void exercise_callback_cycle() {
     auto handles = Proxy::FindService(InstanceSpecifier("monitor/perception"));
     assert(handles && handles->size() == 1);
     exercise_cross_stop(); // The vSomeIP routing host must still be running.
+    std::atomic<int> notifications{};
+    std::thread::id poll_thread;
     std::atomic<bool> ready{}, paused{}, resume{}, sampling{}, offline{}, replaced{}, release{};
     Proxy client(handles->front());
     assert(client.GetServiceState().Value() == State::kAvailable);
     client.SetServiceStateChangeHandler([&](State state) {
         assert(state == State::kNotAvailable);
+        assert(poll_thread == std::this_thread::get_id());
         offline = true;
         assert(client.frame.GetNewSamples([](auto) { assert(false); }).Value() == 0);
         until([&] { return replaced.load(); });
         until([&] { return release.load(); });
     });
-    client.frame.SetReceiveHandler([&] { ready = true; });
+    client.frame.SetReceiveHandler([&] {
+        if (++notifications == 1) {
+            poll_thread = std::this_thread::get_id();
+            throw std::runtime_error("retry without a second frame");
+        }
+        assert(poll_thread == std::this_thread::get_id());
+        ready = true;
+    });
     assert(client.frame.Subscribe(2));
     until([&] { return client.frame.GetSubscriptionState() == SubscriptionState::kSubscribed; });
     Frame frame{};
     frame.frame_id = 77;
     assert(server.frame.Send(frame));
     until([&] { return ready.load(); });
+    assert(notifications == 2 && client.frame.GetReceiveHandlerFailureCount() == 1);
     // Pause between poll passes so the next service change overlaps a business take.
     client.health.SetSubscriptionStateChangeHandler([&](auto state) {
         if (state == SubscriptionState::kSubscribed) {
+            assert(poll_thread == std::this_thread::get_id());
             paused = true;
             until([&] { return resume.load(); });
         }
@@ -347,6 +440,7 @@ void exercise_callback_cycle() {
     until([&] { return paused.load(); });
     std::thread sample([&] {
         auto n = client.frame.GetNewSamples([&](auto v) {
+            assert(poll_thread != std::this_thread::get_id());
             assert(v->frame_id == 77);
             sampling = true;
             until([&] { return offline.load(); });
@@ -374,6 +468,7 @@ int main(int argc, char **argv) {
     if (argc > 1) {
         if (std::string(argv[1]) == "callbacks") {
             exercise_inboxes();
+            exercise_receive_retry();
             exercise_inbox_lifetime();
             exercise_watch_cleanup(true);
             exercise_watch_cleanup(false);

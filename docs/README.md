@@ -9,7 +9,7 @@
 1. [启动环境](project-guide/START.md)：Python 与外部 SDK 准备、首次启动、编译前提。
 2. [配置工程](project-guide/GUI.md)：工程菜单、数据流总览、应用消息表、类型搜索、部署实例和保存。
 3. 按项目组件配置通信：[Fast DDS 与 QoS](project-guide/FAST_DDS.md)或 [SOME/IP](project-guide/SOMEIP.md)，需要请求应答或可读写状态时看 [Method 与 Field](project-guide/SOMEIP.md#method-与-field)。
-4. 可选 [服务模型和 ara::com 接口](project-guide/ARA_COM.md)，配置 Event、Method、Field、发送间隔和版本发现组。业务线程和通知回调共用订阅时，参阅[回调与并发取样](app-guide/ARA_COM.md#回调与并发取样)。vSomeIP 服务工程还可[选择载荷编码](project-guide/SOMEIP.md#配置载荷编码)和[交换 ARXML](project-guide/ARXML.md)。
+4. 可选 [服务模型和 ara::com 接口](project-guide/ARA_COM.md)，配置 Event、Method、Field、发送间隔和版本发现组。取样状态、通知异常重试和线程规则见[回调与并发取样](app-guide/ARA_COM.md#回调与并发取样)。vSomeIP 服务工程还可[选择载荷编码](project-guide/SOMEIP.md#配置载荷编码)和[交换 ARXML](project-guide/ARXML.md)。
 5. [生成与交付](project-guide/DELIVERY.md)：区分源配置、草稿、快照和交付包，交给应用团队。
 
 [通信监控](project-guide/MONITOR.md)说明如何订阅工程消息、查看字段和独立运行。

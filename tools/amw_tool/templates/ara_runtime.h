@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <amw/cm/cm.hpp>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <future>
@@ -388,6 +389,12 @@ template <class H> using ServiceHandleContainer = std::vector<H>;
 enum class ServiceState : std::uint8_t { kNotAvailable = 0, kAvailable = 1 };
 using ServiceStateHandler = std::function<void(ServiceState)>;
 enum class SubscriptionState { kNotSubscribed, kSubscriptionPending, kSubscribed };
+// AMW extension. GetNewSamples retains its count-only result.
+enum class SampleTakeStatus { kTaken, kBusy, kEmpty, kQuotaExhausted, kZeroLimit };
+struct SampleTakeResult {
+    size_t count;
+    SampleTakeStatus status;
+};
 using EventReceiveHandler = std::function<void()>;
 using SubscriptionStateChangeHandler = std::function<void(SubscriptionState)>;
 template <class T> using SampleAllocateePtr = std::unique_ptr<T>;
@@ -478,12 +485,17 @@ struct Dispatch {
         }
     };
     template <class F, class... Args>
-    void invoke(std::unique_lock<std::mutex> &guard, const std::shared_ptr<F> &handler, Args... args) {
+    bool invoke(std::unique_lock<std::mutex> &guard, const std::shared_ptr<F> &handler, Args... args) {
         Invocation active(*this, guard);
         auto snapshot = handler;
         guard.unlock();
-        (*snapshot)(args...);
-        // Release captures before Invocation reacquires the mutex, also on exceptions.
+        // Handle exceptions before relocking so the remaining notifications can run.
+        try {
+            (*snapshot)(args...);
+            return true;
+        } catch (...) {
+            return false;
+        }
     }
 };
 
@@ -604,6 +616,16 @@ template <class T> struct Inbox : Dispatch {
     std::deque<std::shared_ptr<const T>> queue;
     std::shared_ptr<const T> latest;
     bool field{}, changed{};
+    struct Retry {
+        std::chrono::steady_clock::time_point due{};
+        std::chrono::milliseconds delay{};
+        void schedule() {
+            using namespace std::chrono;
+            delay = delay.count() ? std::min(delay * 2, milliseconds(1000)) : milliseconds(100);
+            due = steady_clock::now() + delay;
+        }
+    } retry;
+    size_t receive_failures{}, receive_revision{};
     std::shared_ptr<EventReceiveHandler> receive;
     std::shared_ptr<SubscriptionStateChangeHandler> state;
     SubscriptionState previous = SubscriptionState::kNotSubscribed;
@@ -634,9 +656,22 @@ template <class T> struct Inbox : Dispatch {
             if (state)
                 invoke(l, state, now);
         }
-        if (receive && changed && !queue.empty() && held->load() < quota) {
-            changed = false;
-            invoke(l, receive);
+        if (!receive || !changed || queue.empty() || held->load() >= quota ||
+            (retry.delay.count() && std::chrono::steady_clock::now() < retry.due))
+            return;
+        changed = false;
+        const auto revision = receive_revision;
+        const bool delivered = invoke(l, receive);
+        if (!delivered)
+            ++receive_failures;
+        // A replacement or resubscription owns its own pending notification.
+        if (revision != receive_revision)
+            return;
+        if (delivered || queue.empty()) {
+            retry = {};
+        } else {
+            changed = true;
+            retry.schedule();
         }
     }
 };
@@ -715,6 +750,8 @@ template <class T> class Event {
         std::unique_lock<std::mutex> l(b.lock);
         b.wait(l);
         ++b.generation;
+        ++b.receive_revision;
+        b.retry = {};
         b.quota = 0;
         b.queue.clear();
         b.changed = false;
@@ -727,11 +764,17 @@ template <class T> class Event {
         std::lock_guard<std::mutex> l(box_->lock);
         return box_->quota - std::min(box_->quota, box_->held->load());
     }
+    size_t GetReceiveHandlerFailureCount() const noexcept {
+        std::lock_guard<std::mutex> l(box_->lock);
+        return box_->receive_failures;
+    }
     void SetReceiveHandler(EventReceiveHandler h) {
         auto next = h ? std::make_shared<EventReceiveHandler>(std::move(h)) : nullptr;
         std::unique_lock<std::mutex> l(box_->lock);
         box_->wait(l);
         box_->receive.swap(next);
+        ++box_->receive_revision;
+        box_->retry = {};
         box_->changed = true;
     }
     void UnsetReceiveHandler() noexcept {
@@ -748,13 +791,25 @@ template <class T> class Event {
     }
     template <class F>
     core::Result<size_t> GetNewSamples(F &&fn, size_t limit = std::numeric_limits<size_t>::max()) {
+        auto result = GetNewSamplesWithStatus(std::forward<F>(fn), limit);
+        if (!result)
+            return core::Result<size_t>::FromError(result.Error());
+        return result->count;
+    }
+    template <class F>
+    core::Result<SampleTakeResult>
+    GetNewSamplesWithStatus(F &&fn, size_t limit = std::numeric_limits<size_t>::max()) {
         auto b = box_;
         std::unique_lock<std::mutex> l(b->lock);
         b->wait(l);
         if (!b->quota)
-            return fail<size_t>("not subscribed");
+            return fail<SampleTakeResult>("not subscribed");
         if (b->busy())
-            return size_t{0}; // Nested cross-thread take. Leave the queue intact.
+            return SampleTakeResult{0, SampleTakeStatus::kBusy};
+        if (!limit)
+            return SampleTakeResult{0, SampleTakeStatus::kZeroLimit};
+        if (b->queue.empty())
+            return SampleTakeResult{0, SampleTakeStatus::kEmpty};
         Dispatch::Invocation active(*b, l);
         const auto generation = b->generation;
         size_t n = 0;
@@ -762,6 +817,8 @@ template <class T> class Event {
         while (generation == b->generation && n < limit && !b->queue.empty() && b->held->load() < b->quota) {
             auto sample = std::move(b->queue.front());
             b->queue.pop_front();
+            if (b->queue.empty())
+                b->retry = {};
             ++*b->held;
             l.unlock();
             auto ptr = sample.get();
@@ -771,7 +828,7 @@ template <class T> class Event {
             ++n;
             l.lock();
         }
-        return n;
+        return SampleTakeResult{n, n ? SampleTakeStatus::kTaken : SampleTakeStatus::kQuotaExhausted};
     }
 };
 // Serialized with each output's submission. Only successful CM queue admission starts a window.

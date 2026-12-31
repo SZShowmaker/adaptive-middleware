@@ -46,11 +46,11 @@ int main(int argc, char **argv) {
     std::cout << "check " << response->code << '\n';
 #endif
     for (int i = 0; i < 100; ++i) {
-        auto n = client.frame.GetNewSamples(
+        auto result = client.frame.GetNewSamplesWithStatus(
             [](auto sample) { std::cout << "frame " << sample->frame_id << '\n'; });
-        if (!n)
+        if (!result)
             return 4;
-        if (*n) {
+        if (result->status == ara::com::SampleTakeStatus::kTaken) {
             client.frame.Unsubscribe();
             return 0;
         }
