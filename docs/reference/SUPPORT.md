@@ -61,6 +61,8 @@ Linux x64 已验证 AMW1、PCB1 字节样本及非法数据拒绝。独立监控
 
 ## 服务级兼容接口
 
+Linux x64 隔离回环中，Fast DDS PCB1 和 vSomeIP 的 `ara_callbacks` 通过跨订阅取样、异常后配额归还、退订重订、服务下线时并发更换处理器、查找互停与清理时重复停止测试。另在接收线程持有订阅队列时从控制线程退订并释放最后一个 Proxy 和服务句柄，两种绑定均正常退出。上述并发场景未在 Windows 或板端复验。
+
 [条款追溯](../development/CM_TRACEABILITY.json)记录 R25-11 中选定的 CM、Core、SOME/IP 和 Manifest 条款、适用范围、实现、测试和已知差异。下表仅说明公开版 Linux x64 的验证范围。
 
 | 范围 | 验证内容 |

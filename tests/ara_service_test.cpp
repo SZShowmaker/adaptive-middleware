@@ -171,8 +171,215 @@ void exercise_discovery() {
     Proxy::StopFindService(*watch);
 }
 
+// Two different payload types must share the same callback context. Feed the
+// real inboxes directly to keep both second samples queued at the barrier.
+void exercise_inboxes() {
+    using namespace ara::com::detail;
+    auto session = std::make_shared<Session>();
+    auto sendA = listener<int>(*session, "a", false, 2);
+    auto sendB = listener<long>(*session, "b", false, 2);
+    Event<int> a;
+    Event<long> b;
+    a.bind(session, "a");
+    b.bind(session, "b");
+    assert(a.Subscribe(2) && b.Subscribe(2));
+    for (int value : {1, 2}) {
+        sendA(std::make_shared<int>(value), {});
+        sendB(std::make_shared<long>(value), {});
+    }
+    std::atomic<int> entered{}, finished{};
+    auto take = [&](auto &source, auto &other) {
+        auto n = source.GetNewSamples(
+            [&](auto sample) {
+                assert(*sample == 1);
+                ++entered;
+                until([&] { return entered == 2; });
+                other.UnsetReceiveHandler();
+                other.UnsetSubscriptionStateChangeHandler();
+                assert(other.GetNewSamples([](auto) { assert(false); }).Value() == 0);
+                ++finished;
+                until([&] { return finished == 2; });
+            },
+            1);
+        assert(n && *n == 1);
+    };
+    std::thread first([&] { take(a, b); });
+    take(b, a);
+    first.join();
+    assert(a.GetNewSamples([](auto v) { assert(*v == 2); }).Value() == 1);
+    try {
+        b.GetNewSamples([](auto v) {
+            assert(*v == 2);
+            throw std::runtime_error("injected sample failure");
+        });
+        assert(false);
+    } catch (const std::runtime_error &) {
+    }
+    assert(a.GetFreeSampleCount() == 2 && b.GetFreeSampleCount() == 2);
+    sendB(std::make_shared<long>(3), {});
+    sendB(std::make_shared<long>(4), {});
+    auto n = b.GetNewSamples([&](auto v) {
+        assert(*v == 3);
+        b.Unsubscribe();
+        assert(b.Subscribe(2));
+        sendB(std::make_shared<long>(5), {});
+    });
+    assert(n && *n == 1);
+    assert(b.GetNewSamples([](auto v) { assert(*v == 5); }).Value() == 1);
+}
+
+void exercise_inbox_lifetime() {
+    using namespace ara::com::detail;
+    auto session = std::make_shared<Session>();
+    std::weak_ptr<Session> lifetime = session;
+    listener<int>(*session, "a", false, 1);
+    auto channel = std::any_cast<std::shared_ptr<Channel<int>>>(session->channels.at("a"));
+    std::shared_ptr<Inbox<int>> in_flight;
+    {
+        Event<int> event;
+        event.bind(session, "a");
+        assert(event.Subscribe(1));
+        // Model Channel::push paused after locking its weak sink.
+        in_flight = channel->sinks.front().lock();
+        assert(in_flight);
+        event.Unsubscribe();
+    }
+    session.reset();
+    assert(lifetime.expired());
+    assert(!in_flight->ready());
+    in_flight->push(std::make_shared<int>(1));
+    assert(in_flight->queue.empty());
+}
+
+void exercise_watch_cleanup(bool self_stop) {
+    struct Cleanup {
+        std::optional<ara::com::FindServiceHandle> handle;
+        std::atomic<bool> &finished;
+        explicit Cleanup(std::atomic<bool> &flag) : finished(flag) {}
+        ~Cleanup() {
+            assert(handle);
+            Proxy::StopFindService(*handle);
+            finished = true;
+        }
+    };
+    std::atomic<bool> ready{}, invoked{}, finished{};
+    auto cleanup = std::make_shared<Cleanup>(finished);
+    auto watch = Proxy::StartFindService(
+        [&, cleanup](auto, auto token) {
+            until([&] { return ready.load(); });
+            cleanup->handle = token;
+            if (self_stop)
+                Proxy::StopFindService(token);
+            invoked = true;
+        },
+        InstanceSpecifier("fleet/blocked"));
+    assert(watch);
+    cleanup.reset(); // Release the last capture on the worker during teardown.
+    ready = true;
+    until([&] { return invoked && (!self_stop || finished); });
+    Proxy::StopFindService(*watch);
+    assert(finished);
+}
+
+void exercise_cross_stop() {
+    InstanceSpecifier required("monitor/perception");
+    std::atomic<bool> ready{}, release{};
+    std::atomic<int> entered{}, stopped{};
+    std::vector<ara::com::FindServiceHandle> handles;
+    for (int i : {0, 1}) {
+        auto watch = Proxy::StartFindService(
+            [&, i](auto, auto) {
+                ++entered;
+                until([&] { return ready && entered == 2; });
+                Proxy::StopFindService(handles[1 - i]);
+                ++stopped;
+                until([&] { return release.load(); });
+            },
+            required);
+        assert(watch);
+        handles.push_back(watch.Value());
+    }
+    ready = true;
+    until([&] { return stopped == 2; });
+    auto stop = std::async(std::launch::async, [&] { Proxy::StopFindService(handles[0]); });
+    assert(stop.wait_for(50ms) == std::future_status::timeout);
+    release = true;
+    stop.get();
+    Proxy::StopFindService(handles[1]);
+}
+
+void exercise_callback_cycle() {
+    using State = ara::com::ServiceState;
+    Service server(InstanceSpecifier("camera_front/perception"));
+#ifdef AMW_TEST_RPC
+    server.install_setter();
+    assert(server.health.Update({true, 7}));
+#endif
+    assert(server.OfferService());
+    auto handles = Proxy::FindService(InstanceSpecifier("monitor/perception"));
+    assert(handles && handles->size() == 1);
+    exercise_cross_stop(); // The vSomeIP routing host must still be running.
+    std::atomic<bool> ready{}, paused{}, resume{}, sampling{}, offline{}, replaced{}, release{};
+    Proxy client(handles->front());
+    assert(client.GetServiceState().Value() == State::kAvailable);
+    client.SetServiceStateChangeHandler([&](State state) {
+        assert(state == State::kNotAvailable);
+        offline = true;
+        assert(client.frame.GetNewSamples([](auto) { assert(false); }).Value() == 0);
+        until([&] { return replaced.load(); });
+        until([&] { return release.load(); });
+    });
+    client.frame.SetReceiveHandler([&] { ready = true; });
+    assert(client.frame.Subscribe(2));
+    until([&] { return client.frame.GetSubscriptionState() == SubscriptionState::kSubscribed; });
+    Frame frame{};
+    frame.frame_id = 77;
+    assert(server.frame.Send(frame));
+    until([&] { return ready.load(); });
+    // Pause between poll passes so the next service change overlaps a business take.
+    client.health.SetSubscriptionStateChangeHandler([&](auto state) {
+        if (state == SubscriptionState::kSubscribed) {
+            paused = true;
+            until([&] { return resume.load(); });
+        }
+    });
+    assert(client.health.Subscribe(2));
+    until([&] { return paused.load(); });
+    std::thread sample([&] {
+        auto n = client.frame.GetNewSamples([&](auto v) {
+            assert(v->frame_id == 77);
+            sampling = true;
+            until([&] { return offline.load(); });
+            client.SetServiceStateChangeHandler([](State) { assert(false); });
+            client.UnsetServiceStateChangeHandler();
+            replaced = true;
+        });
+        assert(n && *n == 1);
+    });
+    until([&] { return sampling.load(); });
+    server.StopOfferService();
+    until([&] { return client.GetServiceState().Value() == State::kNotAvailable; });
+    resume = true;
+    until([&] { return replaced.load(); });
+    sample.join();
+    // Even after callback-side removal, external unregister drains the old invocation.
+    auto unset = std::async(std::launch::async, [&] { client.UnsetServiceStateChangeHandler(); });
+    assert(unset.wait_for(50ms) == std::future_status::timeout);
+    release = true;
+    unset.get();
+    assert(client.frame.GetFreeSampleCount() == 2);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1) {
+        if (std::string(argv[1]) == "callbacks") {
+            exercise_inboxes();
+            exercise_inbox_lifetime();
+            exercise_watch_cleanup(true);
+            exercise_watch_cleanup(false);
+            exercise_callback_cycle();
+            return 0;
+        }
         if (std::string(argv[1]) == "duplicate") {
             Service other(InstanceSpecifier("camera_front/perception"));
 #ifdef AMW_TEST_RPC

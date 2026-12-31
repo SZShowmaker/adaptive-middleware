@@ -301,6 +301,7 @@
       ],
       "tests": [
         "tests/ara_service_test.cpp#exercise_discovery",
+        "tests/ara_service_test.cpp#exercise_cross_stop",
         "tests/ara_service_test.cpp#visible == 3",
         "tests/ara_service_test.cpp#StopFindService(*watch)",
         "tests/ara_service_test.cpp#cancelled = true"
@@ -326,6 +327,7 @@
       ],
       "tests": [
         "tests/ara_service_test.cpp#client.GetServiceState",
+        "tests/ara_service_test.cpp#exercise_callback_cycle",
         "tests/ara_service_test.cpp#state == State::kNotAvailable",
         "tests/ara_service_test.cpp#state == State::kAvailable",
         "tests/ara_service_test.cpp#UnsetServiceStateChangeHandler"

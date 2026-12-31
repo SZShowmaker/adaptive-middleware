@@ -98,7 +98,7 @@ python3 tools/regression.py
 python3 tools/regression.py --network
 ```
 
-兼容层测试 `ara_service` 使用 vSomeIP 和 PCB1，覆盖发现组、同机跨进程重复提供、间隔、持有样本、回调内退订和撤销。vSomeIP 增加方法轮询、属性处理器、取消和停止竞态，`ara_concurrent` 与 `ara_sequential` 分别验证并发和顺序分发。Python 的 `test_cm_traceability.py` 检查[条款记录](CM_TRACEABILITY.json)的编号和证据引用，实际运行结果仍需检查 CTest 日志。CTest 的 `network` 标签包含 Fast DDS 持续流量下的接收转换失败、阻塞转换与停止、重建与查询并发，以及 SOME/IP 超时回滚/重复实例/重启和 QoS 晚加入历史。测试串行运行；Fast DDS 生命周期使用回环网卡与 Domain 166，QoS 使用示例 Domain 147/149，vSomeIP 使用示例的本机实例名。避免与其他相同契约程序同时运行。单独执行时可用 `ctest --test-dir <构建目录> -LE network --output-on-failure` 排除网络测试。
+兼容层测试 `ara_service` 使用 vSomeIP 和 PCB1，覆盖发现组、同机跨进程重复提供、间隔、持有样本、回调内退订和撤销。两种绑定的 `ara_callbacks` 覆盖跨订阅取样、异常后配额归还、退订后重新订阅、服务下线时并发取样与更换处理器、互停查找、查找回调资源释放时重复停止、接收期间释放会话及外部等待。vSomeIP 增加方法轮询、属性处理器、取消和停止竞态，`ara_concurrent` 与 `ara_sequential` 分别验证并发和顺序分发。Python 的 `test_cm_traceability.py` 检查[条款记录](CM_TRACEABILITY.json)的编号和证据引用，实际运行结果仍需检查 CTest 日志。CTest 的 `network` 标签包含 Fast DDS 持续流量下的接收转换失败、阻塞转换与停止、重建与查询并发，以及 SOME/IP 超时回滚/重复实例/重启和 QoS 晚加入历史。测试串行运行；Fast DDS 生命周期使用回环网卡与 Domain 166，QoS 使用示例 Domain 147/149，vSomeIP 使用示例的本机实例名。避免与其他相同契约程序同时运行。单独执行时可用 `ctest --test-dir <构建目录> -LE network --output-on-failure` 排除网络测试。
 
 其中 `cm_matches` 检查就绪查询与停止重叠时的端点寿命。`fastdds_lifecycle` 保持已有订阅者在线，依次创建 10 个新 Reader，每次就绪后立即只发一个带轮次的样本，校验新订阅者收到本轮数据。失败时先检查 Domain 冲突和双方匹配，保留退出日志。
 

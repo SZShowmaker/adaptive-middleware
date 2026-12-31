@@ -11,7 +11,7 @@ cmake --build out/build/ara --target ara_service_test --parallel 4
 ctest --test-dir out/build/ara -R '^ara_' --output-on-failure
 ```
 
-预期生成 `out/delivery/ara_demo/AmwKit/`，测试 3/3 通过。示例包含 [服务定义](../../examples/someip/ara.cm.json)、[部署](../../examples/someip/ara.deployment.json) 和同目录类型库。[完整测试](../../tests/ara_service_test.cpp) 展示如何派生 Skeleton、提供服务、查找、订阅、调用和撤销。测试目标需要示例中的服务成员、实例路径、间隔和发现组。
+预期生成 `out/delivery/ara_demo/AmwKit/`，测试 4/4 通过。示例包含 [服务定义](../../examples/someip/ara.cm.json)、[部署](../../examples/someip/ara.deployment.json) 和同目录类型库。[完整测试](../../tests/ara_service_test.cpp) 展示如何派生 Skeleton、提供服务、查找、订阅、调用和撤销。测试目标需要示例中的服务成员、实例路径、间隔和发现组。
 
 ## 验证 PCB1 兼容接口
 
@@ -23,10 +23,10 @@ ctest --test-dir out/build/ara -R '^ara_' --output-on-failure
 cmake -S . -B out/build/ara-dds -DCMAKE_BUILD_TYPE=Release \
   -DAMW_GENERATED_DIR="$PWD/out/delivery/ara_dds_demo/AmwKit" -DAMW_BUILD_ARA_EXAMPLE=ON
 cmake --build out/build/ara-dds --target ara_service_test --parallel 4
-ctest --test-dir out/build/ara-dds -R '^ara_service$' --output-on-failure
+ctest --test-dir out/build/ara-dds -R '^ara_' --output-on-failure
 ```
 
-预期服务测试 1/1 通过。失败时先检查 Domain、回环和服务来源，再查看测试日志。这个示例为 PCB1 增加可选接口。现有轻量工程可以继续关闭兼容接口，无需增加部署字段或迁移业务调用。
+预期服务和回调测试 2/2 通过。失败时先检查 Domain、回环和服务来源，再查看测试日志。这个示例为 PCB1 增加可选接口。现有轻量工程可以继续关闭兼容接口，无需增加部署字段或迁移业务调用。
 
 ## 在工作台修改
 

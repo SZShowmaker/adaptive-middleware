@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <amw/cm/cm.hpp>
 #include <atomic>
+#include <condition_variable>
 #include <deque>
 #include <future>
 #include <limits>
@@ -433,50 +434,100 @@ core::Result<T> fail(std::string reason, amw::cm::Code code = amw::cm::Code::inv
 template <class T = void> core::Result<T> fail(std::string reason, ComErrc code) {
     return core::Result<T>::FromError(core::ErrorCode(code, 0, std::move(reason)));
 }
-// Thread state is independent of the owner, including cancellation from its own handler.
-class Watch {
-    struct Control {
-        std::atomic<bool> stopped{false};
-        std::recursive_mutex dispatch;
+// Shared across all event types, service states and discovery watches. A callback
+// must never wait for another callback which may itself be calling back into us.
+struct CallbackScope {
+    inline static thread_local unsigned depth{};
+    CallbackScope() {
+        ++depth;
+    }
+    ~CallbackScope() {
+        --depth;
+    }
+    CallbackScope(const CallbackScope &) = delete;
+    CallbackScope &operator=(const CallbackScope &) = delete;
+};
+
+// Serialize delivery per inbox, including same-thread reentry. Only the reservation
+// is held across application code. Registration from a callback can always proceed.
+struct Dispatch {
+    std::mutex lock;
+    std::condition_variable idle;
+    std::thread::id owner;
+
+    void wait(std::unique_lock<std::mutex> &guard) {
+        if (!CallbackScope::depth)
+            idle.wait(guard, [&] { return owner == std::thread::id{}; });
+    }
+    bool busy() const {
+        return owner != std::thread::id{} && owner != std::this_thread::get_id();
+    }
+    struct Invocation : CallbackScope {
+        Dispatch &dispatch;
+        std::unique_lock<std::mutex> &guard;
+        const std::thread::id previous;
+        Invocation(Dispatch &d, std::unique_lock<std::mutex> &g) : dispatch(d), guard(g), previous(d.owner) {
+            d.owner = std::this_thread::get_id();
+        }
+        ~Invocation() {
+            if (!guard.owns_lock())
+                guard.lock();
+            dispatch.owner = previous;
+            if (previous == std::thread::id{})
+                dispatch.idle.notify_all();
+        }
     };
-    std::shared_ptr<Control> control_ = std::make_shared<Control>();
+    template <class F, class... Args>
+    void invoke(std::unique_lock<std::mutex> &guard, const std::shared_ptr<F> &handler, Args... args) {
+        Invocation active(*this, guard);
+        auto snapshot = handler;
+        guard.unlock();
+        (*snapshot)(args...);
+        // Release captures before Invocation reacquires the mutex, also on exceptions.
+    }
+};
+
+// The worker owns its stop flag independently of the watch. Callback cancellation
+// only signals it. External callers serialize the join, including after self-stop.
+class Watch {
+    // Callback captures and thread-local objects can call stop during thread teardown,
+    // after the callback scope ends and while a controller is joining this worker.
+    inline static thread_local bool worker_{};
+    std::shared_ptr<std::atomic<bool>> stopped_ = std::make_shared<std::atomic<bool>>(false);
     std::thread thread_;
     std::mutex join_;
 
   public:
     template <class F> void start(F f) {
         std::lock_guard<std::mutex> guard(join_);
-        thread_ = std::thread([control = control_, f = std::move(f)]() mutable {
-            while (!control->stopped) {
+        thread_ = std::thread([stopped = stopped_, f = std::move(f)]() mutable {
+            worker_ = true;
+            while (!*stopped) {
                 try {
-                    std::lock_guard<std::recursive_mutex> dispatch(control->dispatch);
-                    if (control->stopped)
-                        break;
                     f();
                 } catch (...) {
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                if (!*stopped)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
         });
     }
     void stop() {
-        control_->stopped = true;
-        // A concurrent stop may already own the join, or a handler may have
-        // stopped itself. Every external caller still waits for dispatch.
-        { std::lock_guard<std::recursive_mutex> dispatch(control_->dispatch); }
-        std::unique_lock<std::mutex> lock(join_);
-        if (thread_.joinable()) {
-            if (thread_.get_id() == std::this_thread::get_id()) {
-                thread_.detach();
-                return;
-            }
-            auto t = std::move(thread_);
-            lock.unlock();
-            t.join();
-        }
+        *stopped_ = true;
+        if (worker_ || CallbackScope::depth)
+            return;
+        std::lock_guard<std::mutex> guard(join_);
+        if (thread_.joinable())
+            thread_.join();
     }
     ~Watch() {
-        stop();
+        *stopped_ = true;
+        if (thread_.joinable()) {
+            if (thread_.get_id() == std::this_thread::get_id())
+                thread_.detach();
+            else
+                thread_.join();
+        }
     }
 };
 struct Session {
@@ -498,10 +549,9 @@ struct Session {
 };
 // Each proxy tracks its own callback, including when several proxies share a session.
 class ServiceStatus {
-    struct State {
-        std::recursive_mutex mutex;
+    struct State : Dispatch {
         std::shared_ptr<Session> session;
-        ServiceStateHandler callback;
+        std::shared_ptr<ServiceStateHandler> callback;
         ServiceState previous{};
         ServiceState current() const {
             return session->online() ? ServiceState::kAvailable : ServiceState::kNotAvailable;
@@ -513,15 +563,14 @@ class ServiceStatus {
     auto amw_status_pump(const std::shared_ptr<Session> &session) {
         status_->session = session;
         return [s = status_] {
-            std::lock_guard<std::recursive_mutex> guard(s->mutex);
+            std::unique_lock<std::mutex> guard(s->lock);
             if (!s->callback)
                 return;
             auto now = s->current();
             if (now == s->previous)
                 return;
             s->previous = now;
-            auto cb = s->callback;
-            cb(now);
+            s->invoke(guard, s->callback, now);
         };
     }
 
@@ -536,25 +585,27 @@ class ServiceStatus {
     void SetServiceStateChangeHandler(ServiceStateHandler handler) {
         if (!handler)
             throw std::invalid_argument("empty ServiceStateHandler");
-        std::lock_guard<std::recursive_mutex> guard(status_->mutex);
+        auto next = std::make_shared<ServiceStateHandler>(std::move(handler));
+        std::unique_lock<std::mutex> guard(status_->lock);
+        status_->wait(guard);
         status_->previous = status_->current();
-        status_->callback = std::move(handler);
+        status_->callback.swap(next);
     }
     void UnsetServiceStateChangeHandler() noexcept {
-        std::lock_guard<std::recursive_mutex> guard(status_->mutex);
-        status_->callback = {};
+        std::shared_ptr<ServiceStateHandler> old;
+        std::unique_lock<std::mutex> guard(status_->lock);
+        status_->wait(guard);
+        status_->callback.swap(old);
     }
 };
-template <class T> struct Inbox {
-    std::mutex lock;
-    std::recursive_mutex dispatch;
+template <class T> struct Inbox : Dispatch {
     size_t quota{}, capacity{}, generation{};
     std::shared_ptr<std::atomic<size_t>> held = std::make_shared<std::atomic<size_t>>(0);
     std::deque<std::shared_ptr<const T>> queue;
     std::shared_ptr<const T> latest;
     bool field{}, changed{};
-    EventReceiveHandler receive;
-    SubscriptionStateChangeHandler state;
+    std::shared_ptr<EventReceiveHandler> receive;
+    std::shared_ptr<SubscriptionStateChangeHandler> state;
     SubscriptionState previous = SubscriptionState::kNotSubscribed;
     std::function<bool()> ready;
     SubscriptionState status() const {
@@ -574,23 +625,18 @@ template <class T> struct Inbox {
         changed = true;
     }
     void poll() {
-        std::lock_guard<std::recursive_mutex> guard(dispatch);
         std::unique_lock<std::mutex> l(lock);
+        if (busy())
+            return; // Keep pending notifications for the next poll.
         auto now = status();
         if (now != previous) {
             previous = now;
-            auto cb = state;
-            if (cb) {
-                l.unlock();
-                cb(now);
-                l.lock();
-            }
+            if (state)
+                invoke(l, state, now);
         }
         if (receive && changed && !queue.empty() && held->load() < quota) {
             changed = false;
-            auto cb = receive;
-            l.unlock();
-            cb();
+            invoke(l, receive);
         }
     }
 };
@@ -635,7 +681,12 @@ template <class T> class Event {
             return;
         auto c = std::any_cast<std::shared_ptr<Channel<T>>>(it->second);
         std::lock_guard<std::mutex> guard(c->mutex);
-        box_->ready = [s, key] { return s->runtime->subscription_ready(key); };
+        // Channel::push can release the last inbox on a CM receive thread. Keep
+        // session ownership with the proxy so that thread cannot destroy its Runtime.
+        box_->ready = [weak = std::weak_ptr<Session>(s), key] {
+            auto session = weak.lock();
+            return session && session->runtime->subscription_ready(key);
+        };
         box_->capacity = c->capacity;
         box_->field = c->field;
         box_->latest = c->latest;
@@ -661,8 +712,8 @@ template <class T> class Event {
     }
     void Unsubscribe() noexcept {
         auto &b = *box_;
-        std::lock_guard<std::recursive_mutex> guard(b.dispatch);
-        std::lock_guard<std::mutex> l(b.lock);
+        std::unique_lock<std::mutex> l(b.lock);
+        b.wait(l);
         ++b.generation;
         b.quota = 0;
         b.queue.clear();
@@ -677,18 +728,20 @@ template <class T> class Event {
         return box_->quota - std::min(box_->quota, box_->held->load());
     }
     void SetReceiveHandler(EventReceiveHandler h) {
-        std::lock_guard<std::recursive_mutex> guard(box_->dispatch);
-        std::lock_guard<std::mutex> l(box_->lock);
-        box_->receive = std::move(h);
+        auto next = h ? std::make_shared<EventReceiveHandler>(std::move(h)) : nullptr;
+        std::unique_lock<std::mutex> l(box_->lock);
+        box_->wait(l);
+        box_->receive.swap(next);
         box_->changed = true;
     }
     void UnsetReceiveHandler() noexcept {
         SetReceiveHandler({});
     }
     void SetSubscriptionStateChangeHandler(SubscriptionStateChangeHandler h) {
-        std::lock_guard<std::recursive_mutex> guard(box_->dispatch);
-        std::lock_guard<std::mutex> l(box_->lock);
-        box_->state = std::move(h);
+        auto next = h ? std::make_shared<SubscriptionStateChangeHandler>(std::move(h)) : nullptr;
+        std::unique_lock<std::mutex> l(box_->lock);
+        box_->wait(l);
+        box_->state.swap(next);
     }
     void UnsetSubscriptionStateChangeHandler() noexcept {
         SetSubscriptionStateChangeHandler({});
@@ -696,10 +749,13 @@ template <class T> class Event {
     template <class F>
     core::Result<size_t> GetNewSamples(F &&fn, size_t limit = std::numeric_limits<size_t>::max()) {
         auto b = box_;
-        std::lock_guard<std::recursive_mutex> guard(b->dispatch);
         std::unique_lock<std::mutex> l(b->lock);
+        b->wait(l);
         if (!b->quota)
             return fail<size_t>("not subscribed");
+        if (b->busy())
+            return size_t{0}; // Nested cross-thread take. Leave the queue intact.
+        Dispatch::Invocation active(*b, l);
         const auto generation = b->generation;
         size_t n = 0;
         limit = std::min(limit, b->queue.size());
@@ -958,8 +1014,10 @@ template <class Derived> class Discovery {
                 if (previous && available == *previous)
                     return;
                 previous = available;
-                if (auto token = weak.lock())
+                if (auto token = weak.lock()) {
+                    CallbackScope active;
                     cb(std::move(available), FindServiceHandle(token));
+                }
             });
             return FindServiceHandle(watcher);
         } catch (const std::invalid_argument &e) {

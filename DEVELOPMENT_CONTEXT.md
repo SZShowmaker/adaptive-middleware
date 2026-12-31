@@ -23,6 +23,8 @@
 
 ### 服务级接口
 
+Proxy 回调在内部互斥锁外执行。回调跨线程取样遇到忙碌订阅时返回 0，外部控制线程注销处理器或停止查找时等待在途回调结束。订阅队列弱引用会话，接收线程不会因释放队列而销毁 Runtime。Linux x64 的 PCB1 和 vSomeIP 已验证跨回调取样、重复停止查找和会话释放，见[兼容接口验证](docs/reference/SUPPORT.md#服务级兼容接口)。
+
 [P4 至 P7 条款追溯](docs/development/CM_TRACEABILITY.json)关联 R25-11 CM、Core、SOME/IP 协议及 Manifest 的选定条款、测试与偏差。兼容层支持 Com 错误码、Future 续接与本地取消、最小发送间隔、三种方法调度方式、Field 处理器、版本发现组和本机排重。可写 Field 在提供前需注册 SetHandler。部署版本与发现候选在生成时确定，不能动态引入未知部署。参见 [JSON 配置](docs/reference/JSON.md#兼容接口部署策略)。已有轻量 PCB1 App 可继续关闭兼容层。
 
 工作台“服务模型”和 `project.ara_com` 共用 [服务模型与示例](docs/project-guide/ARA_COM.md)。默认保持 App API，启用时另生成服务级 Proxy、Skeleton、部分 Core 头文件及 `metadata/service-model.json`。服务声明与数字部署分离，入口为 service_model.py、ara_generate.py 和 templates/ara_runtime.h。typed、AMW1、PCB1 和 vSomeIP 支持 Event，后者另有异步 Method 与带通知的 Field。端口映射静态，订阅为会话内逻辑订阅。同进程 AMW Fast DDS 通过 Runtime::subscription_ready 检查具体 Reader 与 Writer 双向匹配，外部 Writer 仅查本地匹配。vSomeIP 同一本地应用名只并行支持一个端口会话。完整边界见 [兼容接口手册](docs/app-guide/ARA_COM.md) 与 [规范差距](docs/development/CM_GAP_ASSESSMENT.md)。
